@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-H3 adversarial predictability audit for the two-arm RO-PUF.
-
-An attacker who knows only oscillator position (not the chip) tries to predict
-a chip's key. We train a position-based predictor on a subset of chips and test
-it on held-out chips:
-
-  Arm A  assumed shared layout term -> position can predict -> high accuracy
-  Arm B  assumed IID mismatch only -> position-only model -> chance (50%)
-
-The predictor is the optimal position-only model: for each bit position, learn
-the majority value across the training chips and predict it for every test
-chip. A logistic-regression or SVM model reaches the same conclusion; this
-version needs no external packages. The distributions and magnitudes below
-are assumptions, so this is a toy threat-model demonstration rather than a
-security evaluation of silicon or measured responses.
-"""
+"""H3 adversarial predictability audit for the two-arm RO-PUF."""
 
 import random
 

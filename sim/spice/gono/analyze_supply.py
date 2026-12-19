@@ -1,34 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Hardware item 5, read: what a resistive supply does to each arm.
-
-The decks come from gen_supply_decks.py, eight series resistances per arm across
-four decades. This reads them and answers three questions in order.
-
-First, does the deck do what it claims. If the supply the cells actually see does
-not fall as the resistance rises, the resistor is not in the circuit and every
-number below is a flat line that means nothing.
-
-Second, does the frequency respond the way the independent supply work says it
-should. The 2026-07-29 sweep measured 105.9 percent per volt by moving an ideal
-supply. Here the supply moves because the ring's own current drops it, which is a
-different mechanism, and the two have to agree. If they do not, one of them is
-wrong.
-
-Third, the actual question. The resistances that matter are set by the layout,
-not by me, so they are computed here from the shipped DEF and the PDK's own sheet
-resistances rather than assumed: 0.48 um met1 rails at 0.125 ohm per square for
-Arm A, 2.4 um met4 straps at 0.047 for Arm B, both measured out of
-dualarm/build_current. The verdict is then read off the sweep at those
-resistances, and because the sweep spans four decades it is still readable if my
-geometry is wrong by a factor of ten.
-
-Run:
-    python3 analyze_supply.py --dir /tmp/supply
-    python3 analyze_supply.py --selftest
-"""
+"""Hardware item 5, what a resistive supply does to each arm."""
 import argparse
 import math
 import os
@@ -38,33 +11,19 @@ import sys
 OHMS = (0.000001, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
 SUPPLY = 1.80
 
-# measured independently on 2026-07-29 by moving an ideal supply
-PUSH_INDEPENDENT = 105.9      # percent per volt
-# what the result has to be compared against
-ONE_COUNT = 100.0 / 22826.0   # one counter count, percent of frequency
-SIGMA_MISMATCH = 0.062        # per-ring transistor mismatch, percent
-ARM_A_SPREAD = 5.84           # Arm A dispersion on this build, percent
+PUSH_INDEPENDENT = 105.9
+ONE_COUNT = 100.0 / 22826.0
+SIGMA_MISMATCH = 0.345
+ARM_A_SPREAD = 5.84
 
-# straight out of dualarm/build_current: DEF widths in dbu, tech LEF sheet
-# resistances in ohm per square
 RSH = {"met1": 0.125, "met4": 0.047}
-W_MET1_RAIL_UM = 0.480        # DEF SPECIALNETS met1 width 480 dbu
-W_MET4_STRAP_UM = 2.400       # DEF SPECIALNETS met4 width 2400 dbu
-MET4_PITCH_UM = 60.0          # validated PDN pitch
-CORE_HEIGHT_UM = 220.8        # met4 stripes run y 2.48 to 223.28
+W_MET1_RAIL_UM = 0.480
+W_MET4_STRAP_UM = 2.400
+MET4_PITCH_UM = 60.0
+CORE_HEIGHT_UM = 220.8
 
 
 def parse_log_text(text, path="a log"):
-    """tp, average current, average local supply and frequency from one log.
-
-    The current is the one number here that can come back wrong instead of
-    coming back missing, which is how the first run of this sweep wasted an
-    evening. A deck whose .save line does not name the supply current leaves
-    ngspice with no such vector, and what arrives here is a clean zero rather
-    than an error. So a zero is rejected at the door. A ring that is oscillating
-    draws tens of microamps, and if this file ever sees one that does not, the
-    measurement did not happen and no verdict below it means anything.
-    """
     out = {}
     for key in ("tp", "idd", "vlocal"):
         m = re.search(r"^\s*%s\s*=\s*([-+0-9.eE]+)" % key, text, re.M)
@@ -102,24 +61,12 @@ def read_arm(directory, arm):
 
 
 def path_resistance():
-    """Worst-case supply path resistance for each arm, from the shipped layout.
-
-    Arm A: a cell can sit half a stripe pitch from the nearest met4 stripe and
-    reach it only along the met1 row rail. At the die edge that rail is fed from
-    one side, which is the worst case; in the middle of the array it is fed from
-    both and the resistance halves.
-
-    Arm B: the macro's power pins are met4 stripes that the parent grid runs
-    over. The stripe is fed from the Tiny Tapeout met5 grid above, and the worst
-    a macro can sit is the far end of one stripe.
-    """
     a = RSH["met1"] * (MET4_PITCH_UM / 2.0) / W_MET1_RAIL_UM
     b = RSH["met4"] * CORE_HEIGHT_UM / W_MET4_STRAP_UM
     return a, b
 
 
 def interp(rows, ohms):
-    """Frequency shift in percent at a resistance between two swept points."""
     f0 = rows[0][3]
     xs = [r[0] for r in rows]
     ys = [100.0 * (r[3] - f0) / f0 for r in rows]
@@ -229,7 +176,6 @@ def report(rows_a, rows_b):
 
 def synthetic(push=PUSH_INDEPENDENT, i0=100e-6, ideal=False, ohmic=True,
               sign=1.0):
-    """A sweep built by hand, so the planted faults below are known to be faults."""
     rows, f0 = [], 570.0
     for ohms in OHMS:
         idd = i0
@@ -249,7 +195,6 @@ f = 5.698000e+08
 
 
 def parser_cases():
-    """The reader itself, against logs whose faults I know are there."""
     bad = 0
     trials = [("a complete log", GOOD_LOG, "parse"),
               ("a log whose current measurement never happened",

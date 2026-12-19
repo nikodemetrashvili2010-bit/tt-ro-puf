@@ -1,24 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-#
-# G.3 step 6. The E.2 acceptance table, worked row by row.
-#
-# The rows are not restated here. chip/e2_acceptance.csv is what E.2 asked
-# for and chip/e2_tb_plan.csv is the stimulus that goes with it, both written
-# by chip/observability_spec.py and chip/gen_e2_rtl.py before any of this
-# existed. Each test below looks its own row up by id and drives what the row
-# says to drive, so a test that stops matching its row fails on the lookup
-# rather than passing against a stimulus nobody asked for.
-#
-# One test per row, named test_e2_NN. chip/g3_runbook.py B16 reads those
-# names back out of this file and requires one for every row in the plan, so
-# a row cannot be quietly dropped.
-#
-# Run with:  make E2=yes
-#
-# RTL only. Arm A and Arm C are zero-delay logic loops in a gate-level
-# netlist for the reason test.py's header sets out at length, so a GATES=yes
-# run of this table would hang on E2-19 and E2-21 rather than fail.
 
 import csv
 import os
@@ -69,16 +50,7 @@ def half_period_ps(arm, idx):
 
 
 def model_count(arm, idx, window):
-    """What the behavioural ring should read, to within a count.
-
-    The ring free-runs from time zero and the window opens on a clock edge,
-    so whether the last period lands inside the window or just outside it is
-    a matter of phase. 512 cycles of a 1640 ps half period is 3121.95
-    periods and the chip reports 3122, not the 3121 that flooring gives.
-    MODEL_TOL is that, and it is the same tolerance test.py has always used
-    for the same reason. It is not a tolerance on the design: the counter is
-    exact, the model of the ring is what is approximate.
-    """
+    """What the behavioural ring should read, to within a count."""
     return (window * CLK_NS * 1000) // (2 * half_period_ps(arm, idx))
 
 
@@ -458,8 +430,6 @@ async def _sweep_arm(dut, rid, arm):
         # Sixteen copies of one macro. Whatever the count is, they agree.
         assert max(counts) - min(counts) <= 1, counts
     else:
-        # The models slope with the index, which is what makes a wrong
-        # selector visible at all.
         assert all(a > b for a, b in zip(counts, counts[1:])), counts
     return counts
 

@@ -1,31 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Find a file in either the working folder or the published repository.
-
-These are not the same tree. The mirror script copies `dualarm/src` to `src` and
-everything in `ci/` to `.github/workflows/`, so a checker that hardcodes the
-working-folder path runs here and crashes in CI, where only the published layout
-exists. That is the same working-tree against clone divergence that cost a week
-in August, arriving from the other direction.
-
-Two checkers went out with the working-folder paths baked in and neither could
-ever have gone green in the action. This exists so that cannot recur.
-
-Every path below is given in working-folder form. `resolve` returns whichever of
-the two layouts is actually on disk.
-"""
+"""Find a file in either the working folder or the published repository."""
 
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-# Working-folder prefix, published prefix. Longest first, so dualarm/src is
-# tried before dualarm.
-# This was ci/gds.yaml alone until 2026-08-11, when docs.yaml, fpga.yaml and
-# test.yaml came under the mirror script too. A prefix covers all four and
-# whatever lands in ci/ next, which is better than four near-identical lines
-# and one more place to forget.
 ALIASES = (
     ("dualarm/src/", "src/"),
     ("ci/", ".github/workflows/"),
@@ -43,11 +24,7 @@ def candidates(rel):
 
 
 def resolve(rel, required=True):
-    """Absolute path to `rel` in whichever layout exists.
-
-    With required False this returns None instead of raising, which is what you
-    want for a file that is deliberately absent in one of the two trees.
-    """
+    """Absolute path to `rel` in whichever layout exists."""
     for candidate in candidates(rel):
         path = os.path.join(ROOT, candidate.replace("/", os.sep))
         if os.path.exists(path):
@@ -89,8 +66,6 @@ def selftest():
         mark = "ok  " if got == there else "WRONG"
         ok = ok and got == there
         print("  %s %-30s published as %s" % (mark, here, got))
-    # dualarm/src must win over dualarm, or every file under it lands in the
-    # wrong place. This is the same longest-prefix rule the mirror script needs.
     deep = candidates("dualarm/src/x.v")
     mark = "ok  " if deep == ["dualarm/src/x.v", "src/x.v"] else "WRONG"
     ok = ok and mark == "ok  "

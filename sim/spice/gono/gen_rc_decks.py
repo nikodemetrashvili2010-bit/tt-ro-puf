@@ -1,51 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Rebuild one Arm A oscillator with the SPEF's actual RC network, not a lumped cap.
-
-The go/no-go deck takes each ring net's total `*D_NET` capacitance and hangs it on
-one node. That is a deliberate simplification and it throws away three things the
-extraction actually recorded:
-
-  the series resistance between driver and receiver, dropped entirely;
-  the split of capacitance between the two ends of a net, collapsed to one point;
-  the coupling capacitance, which gets grounded as if the neighbour were quiet.
-
-The third one is the interesting one. A ring here carries 23 to 39 coupling
-capacitors whose far end is another node of the same ring, mostly the immediately
-neighbouring inverter, and 4 to 72 more whose far end belongs to something else.
-Neighbouring inverters swing in antiphase, so grounding the coupling understates
-the load it presents, while a real coupling capacitor between the two moving nodes
-reproduces it.
-
-Counting those internal ones takes care. The SPEF records each of them under both
-of the nets it joins, with the same value in each place, so a pass over all 31
-ring nets meets every internal coupling twice. The second sighting is dropped
-here. An earlier version of this script did not drop it and built each of those
-capacitors twice.
-
-This script emits, for one oscillator index, two decks that differ only in the
-parasitic model. `--arm C` builds the same two decks for an Arm C ring, which
-is the same circuit under another instance path; see ARMS below.
-
-  <tag>_lumped.spice        total D_NET capacitance per net, grounded, one node
-  <tag>_rc.spice            per-node grounded caps, series resistors, and real
-                            coupling caps wherever both endpoints are inside the
-                            simulated ring
-
-Running both and comparing the frequency isolates the model change from every
-other difference, because the cells, the corner and the startup are identical. If
-the two agree closely, the lumped result the paper leans on earns real credibility.
-If they do not, the gap is the size of the error the simplification introduced.
-
-Nodes are named after the SPEF's own pins, so no topology has to be guessed: the
-ring is instantiated with each cell pin wired to its own pin node, and the SPEF's
-resistors then join those nodes exactly as extracted.
-
-Usage:
-    python3 gen_rc_decks.py --ro 7 --output-dir /tmp/rc
-    python3 ../run_ngspice.py /tmp/rc/ro07_rc.spice --log /tmp/rc/ro07_rc_out.txt
-"""
+"""One Arm A ring rebuilt with the SPEF's real RC network."""
 
 import argparse
 import os
@@ -66,11 +22,6 @@ CORNERS = {
     "ff": dict(section="ff", temp=-40, supply=1.95),
 }
 
-# Arm A and Arm C are one ring under two module names, and the netlist differs
-# in two places only: the instance path, and how the inverters are numbered.
-# ro_macro.v numbers them 1 to 30 by the node each one drives, ro_armc.v 0 to
-# 29 by the node each one reads, so an Arm C inverter index is one less than
-# the deck's. Checked against src/ro_armc.v and src/ro_macro.v.
 ARMS = {
     "A": ("u_puf.u_core.g_ro_bank[{ro}].u_ro.", 0),
     "C": ("u_puf.u_core.g_armc[{ro}].u_roc.", 1),
@@ -78,8 +29,6 @@ ARMS = {
 
 
 def parse_spef(path):
-    """Return (name_map, {netnum: {'total':pf, 'conn':[(inst,pin,dir)],
-    'caps':[(a,b,pf)] with b None for grounded, 'res':[(a,b,ohm)]})."""
     txt = open(path).read()
     names = {k: v.replace("\\", "")
              for k, v in re.findall(r'^\*(\d+)\s+(\S+)\s*$', txt, re.M)}
@@ -106,13 +55,6 @@ def parse_spef(path):
 
 
 def node_name(spef_node, names, ro, arm="A"):
-    """Turn a SPEF node like *7501:A into a short deck node name.
-
-    Instance pins become <cellshort>_<pin>; a SPEF-internal Steiner point
-    (*netnum:index) becomes s<netnum>_<index>. Returns None when the node belongs
-    to an instance outside this oscillator, which is how external coupling is
-    detected.
-    """
     num, _, pin = spef_node.lstrip("*").partition(":")
     full = names.get(num)
     if full is None:
@@ -124,14 +66,9 @@ def node_name(spef_node, names, ro, arm="A"):
         if m:
             return f"i{int(m.group(1)) + ARMS[arm][1]}_{pin}"
         if leaf == "u_nand":
-            # The NAND's A pin is the enable, driven by the source in this deck, so
-            # anything the extraction couples into it lands on EN. That is the
-            # physical situation during a measurement: the enable is held high by a
-            # stiff driver, so the coupling behaves as grounded.
             return "EN" if pin == "A" else f"nand_{pin}"
         if leaf == "u_buf":
             return f"buf_{pin}"
-        # a ring net of this oscillator: an internal Steiner point on it
         if re.fullmatch(r'n\[\d+\]|out', leaf) and pin.isdigit():
             return f"s{num}_{pin}"
         return None
@@ -139,7 +76,6 @@ def node_name(spef_node, names, ro, arm="A"):
 
 
 def ring_nets(names, ro, arm="A"):
-    """netnum for each of n[0..30] plus out, for one oscillator."""
     prefix = ARMS[arm][0].format(ro=ro)
     want = {f"{prefix}n[{k}]": f"n{k}" for k in range(NINV + 1)}
     want[f"{prefix}out"] = "out"
@@ -148,16 +84,6 @@ def ring_nets(names, ro, arm="A"):
 
 
 def cells(ro, lumped, arm="A"):
-    """The reconstructed ring.
-
-    With lumped=True every pin of a net shares one node, which is what the
-    existing go/no-go deck does. With lumped=False each pin gets its own node so
-    the SPEF's resistors can sit between them.
-
-    nand2_1 pins A B VGND VNB VPB VPWR Y; inv_1 A VGND VNB VPB VPWR Y;
-    buf_1 A VGND VNB VPB VPWR X. Verified against the PDK cell SPICE and against
-    the pin names the SPEF itself reports.
-    """
     out = [f"* --- Arm {arm} oscillator {ro}: nand + {NINV} inverters + tap buffer ---"]
     if lumped:
         out.append(f"Xnand EN n{NINV} 0 0 VPWR VPWR n0 sky130_fd_sc_hd__nand2_1")
@@ -173,7 +99,6 @@ def cells(ro, lumped, arm="A"):
 
 
 def shared_node(lbl):
-    """The single node a net collapses to in the lumped model."""
     return "out" if lbl == "out" else lbl
 
 
@@ -186,22 +111,15 @@ def build(ro, spef_path, cn, lumped, arm="A"):
 
     body, stats = [], dict(res=0, cg=0, ccoup=0, cgrounded_ext=0, shorted=0,
                            coup_listed_twice=0)
-    # A coupling capacitor between two nets of this ring is one component, but
-    # IEEE 1481 records it in the *CAP block of both nets with the same value.
-    # Walking all 31 nets therefore reaches every internal coupling twice, so the
-    # second sighting has to be dropped or the capacitor is built twice over.
     seen_coup = {}
 
     for lbl, num in sorted(labels.items()):
         net = nets[num]
         if lumped:
-            # the whole net's extracted capacitance, coupling included, grounded
-            # on the one node the net collapses to
             if net["total"] > 0:
                 body.append(f"C{lbl}_tot {shared_node(lbl)} 0 {net['total']*1e-12:.6e}")
                 stats["cg"] += 1
             continue
-        # --- distributed: resistors as extracted ---
         for a, b, ohm in net["res"]:
             na, nb = node_name(a, names, ro, arm), node_name(b, names, ro, arm)
             if na is None or nb is None or na == nb:
@@ -218,7 +136,6 @@ def build(ro, spef_path, cn, lumped, arm="A"):
                 body.append(f"Cg{stats['cg']} {na} 0 {pf*1e-12:.6e}")
                 stats["cg"] += 1
             elif na is not None and nb is not None:
-                # both ends move: model the coupling as it really is
                 key = (min(na, nb), max(na, nb))
                 if key in seen_coup:
                     if abs(seen_coup[key] - pf) > 1e-9:
@@ -231,8 +148,6 @@ def build(ro, spef_path, cn, lumped, arm="A"):
                 body.append(f"Cc{stats['ccoup']} {na} {nb} {pf*1e-12:.6e}")
                 stats["ccoup"] += 1
             else:
-                # partner is outside this oscillator: ground it, as the lumped
-                # model does for everything
                 keep = na if na is not None else nb
                 body.append(f"Cx{stats['cgrounded_ext']} {keep} 0 {pf*1e-12:.6e}")
                 stats["cgrounded_ext"] += 1

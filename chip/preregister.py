@@ -1,58 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""G.4: the acquisition protocol and the 2027 analysis, frozen before silicon.
-
-G.4's acceptance condition is that pair definitions, exclusions, conditions
-and primary metrics are timestamped before silicon. The parts are in
-`PREREGISTRATION.json`; this checks them against the design they describe and
-against the two files they lean on, and gates the whole thing on a hash.
-
-The point of freezing now is not paperwork. The chip arrives in June 2027,
-and between now and then there is every opportunity to notice that a
-different pairing, a different exclusion or a different metric would make the
-result look better. Writing them down while no data exists is the only way
-the eventual numbers mean anything.
-
-Three things it refuses to do.
-
-It does not restate a number that lives somewhere else. The abstention rule
-is `TOLERANCES.json`'s, referenced by that file's SHA-256, and the window
-lengths are `OBSERVABILITY.json`'s. Copying either would create a second
-place for them to disagree.
-
-It does not invent a pairing. Sixteen rings split into eight pairs
-2,027,025 ways, and the one this preregisters is the one the RTL already
-builds and the one Section 7's result is quoted at. Scoring the alternatives
-is `sim/spice/gono/pairing_policy.py`'s job and a different study.
-
-It does not leave the multiplicity open. Seven tests are declared, the
-correction is Holm, and both are in the frozen file rather than chosen once
-the spread is known.
-
-Since 18 October it also holds `PREREG_AMENDMENT.json` to the frozen file.
-The amendment changes nothing in `PREREGISTRATION.json`. It records it by
-hash, and every one of its items quotes the frozen text it amends, so
-`--amendment` can say whether each quote is still what the frozen file says.
-It also holds the amended box inside the library's corners, the M4 method
-to the implementation recorded beside it, the amended order and reading to
-what the bench firmware does, and the two halves of the M4 secondary to
-where the placement hook puts Arm C's rings.
-
-Since 21 October it holds `PREREG_AMENDMENT_2.json` as well. That one adds a
-condition to the abstention rule: a pair is scored only when the SPEF's table
-and magic's both put it over the line, with the same sign. `--amendment`
-holds its quotes to both files it amends, the hashes it records to the
-tables on disk, and the pairs it lists to the rule, worked again from those
-tables.
-
-Usage:
-    python3 preregister.py --selftest
-    python3 preregister.py --freeze-check
-    python3 preregister.py
-    python3 preregister.py --amendment
-    python3 preregister.py --json /tmp/prereg.json
-"""
+"""G.4, the acquisition protocol and the 2027 analysis, frozen before
+silicon."""
 
 import argparse
 import copy
@@ -75,9 +25,6 @@ TOLERANCES = os.path.join(ROOT, "extraction", "TOLERANCES.json")
 
 AMENDMENT = os.path.join(HERE, "PREREG_AMENDMENT.json")
 AMENDMENT2 = os.path.join(HERE, "PREREG_AMENDMENT_2.json")
-# The tables the second amendment's rule reads, from the top of the tree.
-# The SPEF's side is the archive's, the tables every prediction has been
-# read from; magic's side is the second extraction of 20 October.
 SPEF_TABLES = {"A": ("sim/spice/gono/rc_validation_3arm.csv", "rc_MHz"),
                "B": ("sim/spice/gono/armb3/armb_instances_out.txt", "f_kNN"),
                "C": ("sim/spice/gono/rc_validation_armc.csv", "rc_MHz")}
@@ -85,19 +32,14 @@ MAGIC_TABLE = ("sim/spice/magic/magic_rings.csv", "magic_MHz")
 IMPL = os.path.join(HERE, "primary_tests.py")
 FIRMWARE = os.path.join(ROOT, "firmware", "measure_puf.py")
 TEMPLATE = os.path.join(HERE, "ARMC_TEMPLATE.json")
-# The Arm C hook, at its working-tree path and at the clone's.
 HOOKS = (os.path.join(ROOT, "dualarm", "src", "armc_fix.tcl"),
          os.path.join(ROOT, "src", "armc_fix.tcl"))
 
-# The fast and slow library corners, ff_n40C_1v95 and ss_100C_1v60. Every
-# corner the SPICE decks and the timing run used sits inside these two.
 LIBRARY_VOLTS = (1.60, 1.95)
 
 METHOD_KEYS = ("statistic", "centring", "test", "shuffles", "seed",
                "generator", "sided", "level", "interval", "decision")
 
-# SHA-256 of PREREGISTRATION.json as frozen on 2026-08-31. Also in
-# docs/phaseE_preregistration.md and PLAN_TO_DECEMBER.md.
 FROZEN_SHA256 = \
     "81b697b4904dd406586df06d8ff411fdcd50b331420eba62c840bc4bfec58b8f"
 
@@ -108,19 +50,6 @@ N_PER_ARM = 16
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -142,11 +71,6 @@ class Results(object):
 
 
 def build_pairs(arms, n_per_arm=N_PER_ARM):
-    """The declared pairing, built rather than listed.
-
-    Adjacent within an arm: ring 2j against ring 2j+1. Listing 24 pairs by
-    hand would put a typo one keystroke away from a different experiment.
-    """
     out = []
     for arm in arms:
         for j in range(n_per_arm // 2):
@@ -174,10 +98,6 @@ def run_checks(pre, obs, regions, tol, tol_hash, prereg_path=PREREG,
             dep["sha256"] == tol_hash,
             "declared %s, actual %s" % (dep["sha256"][:12], tol_hash[:12]))
 
-    # The abstention rule must be read from TOLERANCES.json, not copied
-    # here. Only the distinctive values are searched for: a bare small
-    # integer like k cannot be told apart from any other number in the file,
-    # so it is looked for in a labelled form instead of on its own.
     txt = json.dumps(pre)
     leaked = []
     for v in (tol["margin_rule"]["high_margin_threshold_fF"],
@@ -282,10 +202,7 @@ def run_checks(pre, obs, regions, tol, tol_hash, prereg_path=PREREG,
     return res
 
 
-# ---------------------------------------------------------------- amendment
-
 def frozen_value(pre, key):
-    """The value at a dotted key, a list of metrics found by its id."""
     cur = pre
     for part in key.split("."):
         if isinstance(cur, list):
@@ -299,7 +216,6 @@ def frozen_value(pre, key):
 
 
 def nand_y_um(hook_text):
-    """Ring index -> y of its NAND in the Arm C hook, in um."""
     out = {}
     for m in re.finditer(r"g_armc\\\[(\d+)\\\]\.u_roc\.u_nand\} (\d+) (\d+)",
                          hook_text):
@@ -308,8 +224,6 @@ def nand_y_um(hook_text):
 
 
 def amendment_checks(pre, am, ctx):
-    """ctx holds the hashes and texts the checks read besides the two JSON
-    files, so the selftest can hand each one a fault."""
     res = Results()
     items = {it.get("id"): it for it in am.get("amends", [])}
 
@@ -474,7 +388,6 @@ def amendment_main():
 
 
 def amendment_selftest():
-    """Each fault on a copy of the real files, and only its check may fire."""
     pre, am, ctx = load_amendment()
     ok = True
     clean = amendment_checks(pre, am, ctx)
@@ -536,11 +449,7 @@ def amendment_selftest():
     return ok
 
 
-# --------------------------------------------------------- second amendment
-
 def table_mhz(rel, column, arm):
-    """One arm's sixteen ring frequencies in MHz, ring 0 first, from a table
-    the second amendment names. Stops if a ring is missing or doubled."""
     with open(os.path.join(ROOT, rel), "r", encoding="utf-8") as fh:
         text = fh.read()
     if column == "f_kNN":
@@ -560,15 +469,12 @@ def table_mhz(rel, column, arm):
 
 
 def separations(f):
-    """Each adjacent pair's f_a - f_b, as a percent of the arm's mean."""
     mean = sum(f) / len(f)
     return [(f[2 * j] - f[2 * j + 1]) / mean * 100.0
             for j in range(len(f) // 2)]
 
 
 def scored_pairs(first, second, line):
-    """The pairs one arm scores, as frozen (the first table alone over the
-    line) and as amended (both tables over it, with the same sign)."""
     s1, s2 = separations(first), separations(second)
     name = lambda j: "%d/%d" % (2 * j, 2 * j + 1)
     frozen = [name(j) for j, x in enumerate(s1) if abs(x) >= line]
@@ -600,8 +506,6 @@ def load_amendment2():
 
 
 def amendment2_checks(pre, am1, am2, ctx):
-    """pre and am1 are the two files the second amendment amends; ctx holds
-    the hashes and tables it reads, so the selftest can fault each one."""
     res = Results()
     items = {it.get("id"): it for it in am2.get("amends", [])}
 
@@ -739,7 +643,6 @@ def amendment2_main(pre, am1):
 
 
 def amendment2_selftest():
-    """Each fault on a copy of the real files, and only its check may fire."""
     with open(PREREG, "r", encoding="utf-8") as fh:
         pre = json.load(fh)
     with open(AMENDMENT, "r", encoding="utf-8") as fh:
@@ -765,9 +668,6 @@ def amendment2_selftest():
         item(a)["scored"]["A"] = ["0/1"] + item(a)["scored"]["A"]
 
     def f_b06_table(a, c):
-        # magic calling 0/1 the SPEF's way, by more than the line, with the
-        # table recorded by its own hash: B05 still holds, and it is the
-        # list of scored pairs that no longer follows from the tables
         s = list(c["second"]["A"])
         s[0] = s[1] * 1.015
         c["second"]["A"] = s
@@ -801,8 +701,6 @@ def amendment2_selftest():
             ok = False
     return ok
 
-
-# ------------------------------------------------------------------ fixture
 
 def fixture_files(tmp, mutate=None):
     tol = {"margin_rule": {"k": 5, "high_margin_threshold_fF": 0.6622,
@@ -939,8 +837,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # P06 and P14 read wording that the fixture supplies, so they get their
-    # faults from the other side.
     r3 = run_fixture(tmp, mutate=lambda p, o, g, t: t["margin_rule"].update(
         sign_convention="sign of f_b - f_a."))
     if set(r3.failed()) == {"P06"}:
@@ -956,7 +852,6 @@ def selftest():
         print("  FAIL  P14  tripped %s" % (", ".join(r4.failed()) or "nothing"))
         ok = False
 
-    # The pair builder, against arithmetic that does not call it.
     pairs = build_pairs(["A", "B", "C"])
     good = (len(pairs) == 24
             and all(p["b"] == p["a"] + 1 for p in pairs)
@@ -975,8 +870,6 @@ def selftest():
     print("\n  %s" % ("all faults isolated" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# ---------------------------------------------------------------------- main
 
 def freeze_check():
     got = sha256_file(PREREG)

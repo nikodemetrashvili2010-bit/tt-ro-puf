@@ -130,7 +130,7 @@ and they give the same frequency at three resolutions.
 The predictions are the typical corner, and the SPEF's signs for Arms A and C
 are the same at ss, tt and ff, so the gap is unlikely to move a scored bit.
 It is still a choice that has to be made before the first die and not after.
-Not amended here. Decisions on the preregistration are Nikoloz's, and this
+Not amended here. I have not decided it yet, and this
 one goes on the open list beside the M4 secondary's interval and M2's
 shuffles.
 
@@ -172,7 +172,7 @@ archive says the second thing only.
 
 ## Not settled
 
-- the deposit, which is Nikoloz's to make with his own accounts
+- the deposit, which I still have to make
 - M1's cell and the nominal cell's window, before the first die
 - whether SKY 26d fills inside the tile. All three of Arm C's scored pairs
   depend on the answer, and none of Arm A's five

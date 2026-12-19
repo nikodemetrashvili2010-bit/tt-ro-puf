@@ -1,38 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Static hazards in the counter clock mux of a gate-level netlist.
-
-The ripple counter is clocked by sel_ro, the output of the 64:1 mux that
-synthesis built from `ro_out[active_sel]`. With every ring stopped, every
-ring output is 0 and sel_ro must be 0 whatever the selector says, and it
-is. But the counter's reset is released on the same clock edge that
-switches the six selector flops, and while they change the mux can pulse.
-A pulse after the reset is released is a count.
-
-The method is ternary simulation (Eichelberger 1965). For a transition
-from selector a to selector b, every selector bit that changes is X, every
-ring output is 0, and every cell in the cone of sel_ro is evaluated in
-three-valued logic: a cell whose output is the same for every way its X
-inputs could resolve takes that value, otherwise it is X. If sel_ro comes
-out X although it is 0 at both ends, some assignment of gate and wire
-delays can pulse it on that transition. That is a statement about what the
-structure allows, not about what the silicon does. Which of these
-transitions really pulse depends on delays, and that takes a timed run
-against the extracted layout.
-
-An origin is a cell whose output is X, is the same at both ends, and has
-no input that is itself such a static X: the place the pulse starts.
-
-Found on 22 September 2026 by a gate-level run that counted one extra on
-slot 41. The first version of this script checked each cell on its own
-and reported one origin and 832 transitions; the ternary run on the 23rd
-found twelve origins and 1728 transitions. `docs/phaseG_hazard.md`.
-
-  python3 sim/mux_hazard.py --netlist dualarm/build_armc/<top>.nl.v
-  python3 sim/mux_hazard.py --netlist ... --expect 1728   (exit 1 if not)
-  python3 sim/mux_hazard.py --selftest
-"""
+"""Static hazards in the counter clock mux of a gate-level netlist."""
 import argparse
 import itertools
 import re
@@ -255,24 +224,6 @@ def fixture(extra=""):
 
 
 def selftest():
-    """Plant a two-level function hazard and require exactly its
-    transitions; then take it away and require none.
-
-    g1 ANDs selector bits 0 and 1 and g2 passes that to sel_ro while
-    bit 2 is 0 (p2n is NOT bit 2), so with the ring at 0 sel_ro is
-    s0 AND s1 AND NOT s2. Only transitions whose two ends are both 0
-    are asked about, where any pulse is a hazard. The expected set is
-    written in closed form rather than by resolving X: an AND of known
-    and unknown inputs is X exactly when no input is known 0, so the
-    pulse is possible unless s2 is 1 at both ends, or s0 is 0 at both
-    ends, or s1 is 0 at both ends.
-
-    The first version of this script only examined cells whose output
-    is 0 for every selector value, and g1 and g2 are each 1 somewhere,
-    so it could not have seen this. The clean twin ties g2's A2 low,
-    which makes sel_ro constant 0, and ternary simulation must report
-    nothing on it.
-    """
     inv2 = (" sky130_fd_sc_hd__inv_2 g4 (.A(\\u_puf.u_core.active_sel[2] ),"
             " .Y(p2n));\n")
     cone = Cone(parse(fixture(inv2)))
@@ -280,8 +231,6 @@ def selftest():
     if const0:
         print("selftest: the planted fixture is constant 0, not a test")
         return 1
-    # Ask only about transitions whose two ends are both 0, where a
-    # pulse is a hazard and not a legitimate change.
     zero = [s for s in range(64) if not cone.tables[ROOT][s]]
     got = set()
     for a in zero:
@@ -316,7 +265,6 @@ def selftest():
     print("selftest: planted two-level hazard found on exactly its %d "
           "transitions; clean twin reports none" % len(want))
     return 0
-
 
 
 def main(argv):

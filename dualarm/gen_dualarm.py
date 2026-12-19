@@ -2,50 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-# Generate dualarm/src/config.json: the green TinyTapeout project config plus
-# the Arm B hardened-macro block (placement + power alignment).
-#
-# GEOMETRY (2x2 tile, die 334.88 x 225.76, template tt_block_2x2_pg.def):
-#   TT margins (from the green config): LEFT/RIGHT_MARGIN_MULT 6, TOP/BOTTOM 1
-#   -> core origin x = 6 sites * 0.46 = 2.76, y = 1 row * 2.72 = 2.72.
-#   Macro grid: 4x4, columns x = 3.22/63.22/123.22/183.22 (pitch 60), rows y =
-#   20/68/116/164 (pitch 48). The macro block ends at x=243.22; the remaining
-#   core area to x=332.12 holds Arm A and integration standard cells.
-#
-# POWER (what PSM-0069 on the standalone array came down to):
-#   The macro's power pins are two vertical met4 straps: VPWR centerline at
-#   x = 21.84 inside the macro, VGND at 25.14 (ro_macro_hard.lef). Parallel
-#   met4 can only connect by DIRECT OVERLAP, so the block's met4 stripes must
-#   land exactly on the macro pins of every column:
-#     FP_PDN_VPITCH  = 60  (the macro column pitch)
-#     FP_PDN_VOFFSET = X0 + 21.84 - core_x0 = 3.22 + 21.84 - 2.76 = 22.30
-#   (pdngen convention, verified from the macro's own DEF: first VPWR stripe
-#   centerline = core_x0 + FP_PDN_VOFFSET; VGND follows at +3.3 with the
-#   VWIDTH/VSPACING of 2.4/0.9, matching the macro's 3.3 um pin pitch.)
-#   After floorplan, verify core_x0: grep "ROW ROW_0" in the DEF -> x=2760.
 import argparse, json, math, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 N = 16
 
-# Column x positions. The default four abut into one block on the left of the
-# tile, which is what the signed-off build uses. Any column list works as long as
-# every entry sits on the 60 um PDN grid (see the POWER note above), because one
-# FP_PDN_VOFFSET has to serve every column at once.
-#
-# The interleaved variant skips the middle grid column so a 60 um standard-cell
-# channel runs down the centre of the macro field. That matters because in the
-# default floorplan the macros tile x=3.22..243.22 and every Arm A oscillator
-# ends up crammed into the remaining strip on the right, inside a box about
-# 44 x 78 um. Arm A therefore samples one small region of the die while Arm B
-# samples nearly all of it, which confounds a hypothesis about spatial pattern,
-# and it is also why Arm A output nets carry about 0.84 fF against Arm B\'s
-# 14.46 fF. See docs/hardware_todo.md items 3 and 4.
 COLUMNS_ABUTTED = [3.22, 63.22, 123.22, 183.22]
 COLUMNS_INTERLEAVED = [3.22, 63.22, 183.22, 243.22]
-# Columns ABUT (pitch 60 = macro width) - proven by array run pdnfix4
-# (full DRC/LVS/antenna/PSM pass): no row slivers between columns, so no
-# untappable well fragments. 8um horizontal bands between macro rows hold
-# 1 std-cell row each (8 - 2*2um halo = 4 > 2.72).
 PITCH_X, PITCH_Y = 60, 48
 CORE_X0 = 6 * 0.46          # LEFT_MARGIN_MULT 6 (TT green config)
 X0, Y0 = round(CORE_X0 + 0.46, 2), 20   # one site in from core edge
@@ -137,19 +99,8 @@ config = {
                                  "lef": ["dir::ro_macro_hard.lef"],
                                  "nl": ["dir::ro_macro_hard.nl.v"],
                                  "instances": insts}},
-    # KEEP PDN_MACRO_CONNECTIONS: it drives add_global_connection (the LOGICAL
-    # tie of each macro's VPWR/VGND pins to the power nets) and guards that all
-    # 16 instances exist. It does NOT create the default macro grid.
     "PDN_MACRO_CONNECTIONS": [f"u_rob{i} VPWR VGND VPWR VGND" for i in range(N)],
-    # Custom PDN script (dffram recipe): stdcell met4 grid only, NO macro grid,
-    # so stripes run uncut over the macros and connect to their met4 power
-    # straps by exact-overlap alignment. See docs/dualarm_pdn_plan.md.
     "PDN_CFG": "dir::pdn_cfg.tcl",
-    # VALIDATED 2026-07-09 (array run met4only2, all green incl. PSM): stripes
-    # connect to macro met4 pins via pdngen's same-net containment exemption
-    # (Shape::cut). The stripe must fully CONTAIN the pin footprint bloated by
-    # the met4 spacing rule (1.6 + 2x0.3 = 2.2), so width 2.4. width+spacing
-    # must stay 3.3 = the macro's VPWR->VGND pin pitch.
     "FP_PDN_VWIDTH": 2.4,
     "FP_PDN_VSPACING": 0.9,
     "FP_PDN_VPITCH": PITCH_X,

@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent consistency check of the Arm B matched-frequency result (re-derives it from raw logs).
-Re-derives every number from raw files with fresh code (no imports from
-gen_macro_deck.py): macro SPEF, the generated deck itself, both ngspice logs,
-and the Arm A results csv. Prints PASS/FAIL per check.
-"""
+"""Re-derive the Arm B matched frequency result from the raw logs."""
 import argparse, re, os, csv, math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +27,6 @@ def check(name, cond, detail=""):
     else: fail += 1
     print(f"[{tag}] {name}" + (f"  ({detail})" if detail else ""))
 
-# --- 1. SPEF: fresh parse (D_NET blocks by name map) ---
 txt = open(args.spef).read()
 nmap = dict(re.findall(r'^\*(\d+)\s+(\S+)\s*$', txt, re.M))
 dnets = re.findall(r'^\*D_NET \*(\d+)\s+([0-9.eE+-]+)', txt, re.M)
@@ -42,7 +36,6 @@ ring_fF = sum(ring.values()) * 1000.0
 check("SPEF has 35 nets, all 31 ring nets", len(caps) == 35 and len(ring) == 31,
       f"{len(caps)} nets, {len(ring)} ring, ring cap {ring_fF:.2f} fF")
 
-# --- 2. Deck: caps faithfully transferred, topology correct ---
 deck = open(args.deck).read()
 dcaps = dict(re.findall(r'^C(b_\S+)\s+\S+\s+0\s+([0-9.e+-]+)', deck, re.M))
 exact = all(math.isclose(float(dcaps.get(f"b_n{k}", -1)), ring[k]*1e-12, rel_tol=1e-5)
@@ -62,7 +55,6 @@ for tag in ("a", "b"):
 check("control instance has zero parasitic caps",
       not re.search(r'^Ca_', deck, re.M))
 
-# --- 3. Logs: recompute f from trig/targ, compare to printed f ---
 def readlog(path):
     t = open(path).read()
     out = {}
@@ -81,7 +73,6 @@ for name, L in (("5p", L5), ("1p", L1)):
               math.isclose(f_re, fprint, rel_tol=1e-4) and math.isclose(tp, targ-trig, rel_tol=1e-6),
               f"{f_re/1e6:.3f} MHz")
 
-# --- 4. Physics/consistency checks vs Arm A ---
 rows = list(csv.DictReader(open(args.csv)))
 fA   = [float(r["freq_MHz"]) for r in rows]
 cA   = [float(r["ring_cap_fF"]) for r in rows]
@@ -102,7 +93,6 @@ check("matched freq within 1% of Arm A mean", abs(f_b5-meanA)/meanA < 0.01,
 check("macro ring cap inside Arm A cap range", min(cA) < ring_fF < max(cA),
       f"{ring_fF:.2f} fF in [{min(cA):.2f}, {max(cA):.2f}]")
 
-# Arm A linear fit f(cap), fresh least squares; predict macro freq from its cap
 n = len(cA); sx, sy = sum(cA), sum(fA)
 sxx = sum(x*x for x in cA); sxy = sum(x*y for x, y in zip(cA, fA))
 slope = (n*sxy - sx*sy)/(n*sxx - sx*sx); icept = (sy - slope*sx)/n

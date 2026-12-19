@@ -1,27 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Turn the gate-level netlist into one an event simulator can run.
-
-The sky130 functional models give combinational cells no delay, so an
-enabled ring in the gate-level netlist is a zero-delay loop and simulated
-time stops. This script swaps the master of every cell that sits on a
-ring (the enable NAND, the 30 inverters and the tap buffer of each Arm A
-and Arm C ring in the top netlist, and the same three kinds inside the
-Arm B macro netlist) for a delayed copy with the same ports, and gives
-every ring its own per-stage delay so that a count identifies the ring
-that ran. Nothing else in the netlist is touched: every flop, decoder,
-mux, buffer and tie cell stays the real sky130 model.
-
-Delays in ps per stage, half period = 31 * D:
-  Arm A ring i : D = 26 + 2i   (26..56)
-  Arm C ring i : D = 27 + 2i   (27..57)
-  Arm B ring i : D = 60 + i    (60..75)
-All 48 are distinct. stress.py carries the same table.
-
-  python3 make_stress_netlist.py TOP.nl.v ro_macro_hard.nl.v OUT.v
-  python3 make_stress_netlist.py --selftest TOP.nl.v ro_macro_hard.nl.v
-"""
+"""Turn the gate-level netlist into one an event simulator can run."""
 import re
 import sys
 
@@ -62,9 +42,7 @@ endmodule
 
 
 def transform(top_text, macro_text):
-    """Return the simulation netlist. Raises ValueError when the cell
-    counts are not the 1024 + 16 and 32 of this design, so a netlist
-    from some other build cannot go through quietly."""
+    """Return the simulation netlist."""
     out = []
     swapped = 0
     for line in top_text.splitlines():
@@ -107,9 +85,6 @@ def transform(top_text, macro_text):
 
 
 def selftest(top, macro):
-    """Plant what the transform must refuse: a ring cell missing from the
-    top netlist, one missing from the macro, and a macro header it does
-    not recognise. Each must raise; the real files must not."""
     transform(top, macro)
     faults = [
         ("top ring cell retyped", top.replace(

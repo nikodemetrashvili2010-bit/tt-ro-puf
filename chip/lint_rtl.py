@@ -1,57 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Lint the RTL that is going to the chip.
-
-Ten days of Phase E produced three generated Verilog modules under `chip/`
-and a runbook whose second step copies them into the source tree. Nothing in
-the ninety-seven command gate ever compiled a `.v` file. The gate regenerates
-each module and diffs it against the committed copy, which proves the
-generator is deterministic and proves nothing at all about the Verilog.
-
-This script is the missing half. It does two separate jobs.
-
-The first is a real elaboration. `iverilog -g2005 -Wall` over a file set,
-with the standard cell modules stubbed out. The stubs are built from the pin
-names the design itself uses, not from a table typed out here, because a
-hand-written table of sky130 pin names is the habit A.1 was corrected for.
-Stub ports carried `inout` until 2026-09-07, so the elaboration checked
-names and arity and not direction. `extraction/cell_library.py` exists now
-and derives direction from each cell's published view, so the stubs carry it
-and iverilog checks it. A pin the library does not know, which means a
-supply pin or one of ro_macro_hard's, is still `inout`.
-
-The second job needs no compiler. Eight structural properties are read
-straight out of the text, and each one exists because the live design earned
-it and a draft lost it. A ripple counter clocked through an AND gate, a
-count published before it has settled, a control bundle that skips the
-synchronizer, sixteen macro instances that vanish, an arm that is supposed
-to be a copy of another arm and is not. A compiler catches none of those.
-They are all legal Verilog.
-
-Until 4 September there were two file sets. The drafts under `chip/` were a
-different design from the one in `dualarm/src`, so both were linted and the
-drafts were reported rather than enforced, which is how `draft_installable`
-came to be the field G.3 step 2 read before it ran. On 1 September the
-drafts failed nine of ten; on the 2nd, rebuilt by `chip/gen_e2_rtl.py` as a
-transformation of the live RTL rather than as fresh Verilog, they passed all
-ten, and on the 4th step 2 installed them. There is one design now and one
-set, and the copies under `chip/` are held to it by a diff in the gate
-rather than by a second lint of the same bytes.
-
-R08 has stopped being n/a as a result. The live set carries `ro_armc.v`, so
-the check that Arm C is the Arm A ring node for node now runs on what is
-going to the chip rather than on a draft of it.
-
-A check that does not apply to a file set reports `n/a` and is counted
-separately. It is never folded into the pass count. A check that passes
-because it found nothing to look at is worse than a missing check.
-
-Usage:
-    python3 lint_rtl.py --selftest
-    python3 lint_rtl.py
-    python3 lint_rtl.py --json /tmp/rtl_lint.json
-"""
+"""Lint the RTL thats going to the chip."""
 
 import argparse
 import json
@@ -68,11 +18,6 @@ ROOT = os.path.dirname(HERE)
 LIVE_DIR = os.path.join(ROOT, "dualarm", "src")
 CONFIG_JSON = os.path.join(LIVE_DIR, "config.json")
 
-# One file set. Until G.3 step 2 there were two, because the Phase E drafts
-# under chip/ were a different design from the one in dualarm/src and both
-# had to be reported. Step 2 installed them on 4 September, so dualarm/src
-# is the three-arm design and the copies under chip/ are copies: the gate
-# diffs them against these files rather than linting them twice.
 LIVE_SET = ["tt_um_ro_puf.v", "ro_puf.v", "ro_puf_core.v", "ro_armc.v",
             "ro_macro.v", "ro_macro_hard_bb.v"]
 
@@ -84,8 +29,6 @@ MODULE_HEAD = re.compile(r"\bmodule\s+(\w+)")
 
 
 def strip_comments(text):
-    """Verilog comments out. Nothing here needs to survive a string literal,
-    because this RTL has none outside of comments."""
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     text = re.sub(r"//[^\n]*", "", text)
     return text
@@ -119,10 +62,6 @@ class Results(object):
         return ok, bad, na
 
 
-# ---------------------------------------------------------------------------
-# Stub generation. The pin names come out of the design, never out of a table
-# typed here. Every port is inout on purpose: see the module docstring.
-# ---------------------------------------------------------------------------
 def cell_pins(sources):
     pins = {}
     for text in sources.values():
@@ -140,7 +79,6 @@ CELL_LIBRARY_JSON = os.path.join(ROOT, "extraction", "CELL_LIBRARY.json")
 
 
 def base_master(master):
-    """Drop the drive strength: sky130_fd_sc_hd__inv_2 -> ...__inv."""
     if "__" not in master:
         return None
     head, tail = master.split("__", 1)
@@ -148,20 +86,6 @@ def base_master(master):
 
 
 def load_directions(path=CELL_LIBRARY_JSON):
-    """Pin directions per base cell, from the derived library.
-
-    Until 2026-09-07 every stub port was declared `inout`, with a note in
-    the docstring saying direction belonged to extraction/cell_library.py
-    when that module was split out. It is, so the stubs carry real
-    directions and the elaboration checks them.
-
-    A pin the library does not know stays `inout`, and there are two kinds:
-    the supply pins, which are not signals, and ro_macro_hard, which is
-    this project's own hardened macro and has no published functional view.
-    Falling back rather than failing is deliberate. A stub is scaffolding
-    for the elaboration and an unknown pin should not stop it; what would
-    be wrong is silently calling a known output an input.
-    """
     try:
         with open(path) as handle:
             doc = json.load(handle)
@@ -197,9 +121,6 @@ def write_stubs(path, pins, directions=None):
         fh.write("\n".join(lines))
 
 
-# ---------------------------------------------------------------------------
-# E01, E02: the compiler half.
-# ---------------------------------------------------------------------------
 def elaborate(sources, target, res):
     exe = shutil.which("iverilog")
     if not exe:
@@ -228,11 +149,6 @@ def elaborate(sources, target, res):
                               stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT)
         out = proc.stdout.decode("utf-8", "replace")
-        # The temp directory is different on every run, and its name lands in
-        # every message. Left in, this file could never diff clean against
-        # itself twice and the gate would fail forever for a reason that has
-        # nothing to do with the RTL. Same fault RELEASE_MANIFEST.json had
-        # when it recorded its own hash.
         out = out.replace(tmp + os.sep, "").replace(tmp + "/", "")
         lines = [l.strip() for l in out.splitlines() if l.strip()]
         errs = [l for l in lines if "error" in l.lower()
@@ -250,11 +166,6 @@ def elaborate(sources, target, res):
     return {"available": True, "errors": errs, "warnings": warns}
 
 
-# ---------------------------------------------------------------------------
-# R01: a part-select applied to a parenthesised expression. Not legal in
-# Verilog-2001 or 2005, and iverilog rejects it, but this catches it with no
-# compiler at all, which is the point on a machine that has none.
-# ---------------------------------------------------------------------------
 def check_r01(sources, target, res):
     bad = []
     for name, text in sorted(sources.items()):
@@ -271,8 +182,6 @@ def check_r01(sources, target, res):
                         break
                 i -= 1
             before = head[:i].rstrip()
-            # A function call or a task is an identifier immediately before
-            # the open paren. Anything else is an expression.
             if not re.search(r"[\w$]$", before):
                 line = code[:m.start()].count("\n") + 1
                 bad.append("%s:%d" % (name, line))
@@ -280,12 +189,7 @@ def check_r01(sources, target, res):
             "expression", not bad, ", ".join(bad) if bad else "none found")
 
 
-# ---------------------------------------------------------------------------
-# Small helpers shared by the structural checks.
-# ---------------------------------------------------------------------------
 def assignments(code):
-    """Every continuous assign and every wire-with-initialiser, as a map from
-    the assigned name (bit-select stripped) to its right-hand side."""
     out = {}
     for m in re.finditer(r"\bassign\s+([\w\[\]:\s+\-*/]+?)\s*=\s*(.+?);",
                          code, re.S):
@@ -297,8 +201,6 @@ def assignments(code):
 
 
 def resolve_alias(name, amap, limit=8):
-    """Follow assign a = b; assign b = c & d; down to the first expression
-    that is not a bare identifier."""
     seen = set()
     cur = name
     for _ in range(limit):
@@ -342,15 +244,6 @@ def top_text(sources):
     return None, None
 
 
-# ---------------------------------------------------------------------------
-# R02: the ripple counter's first stage is clocked by the raw ring output.
-#
-# Putting `sel_ro & en_window` on that net is the revision the live core
-# removed in July. en_window lives in the xclk domain and can fall at any
-# phase of a ~570 MHz ring, so the gate can chop the last high pulse into a
-# runt on a clock net. The live file carries the whole argument in a comment
-# and a SPICE phase sweep behind it. A draft reintroduced it.
-# ---------------------------------------------------------------------------
 def check_r02(sources, target, res):
     name, code = core_text(sources)
     if code is None:
@@ -376,10 +269,6 @@ def check_r02(sources, target, res):
             "tff_clk[0] resolves to '%s'" % re.sub(r"\s+", " ", expr))
 
 
-# ---------------------------------------------------------------------------
-# R03: the count is published out of a register, never straight off the
-# asynchronous ripple counter.
-# ---------------------------------------------------------------------------
 def check_r03(sources, target, res):
     name, code = core_text(sources)
     if code is None:
@@ -401,15 +290,6 @@ def check_r03(sources, target, res):
             "count_out = %s, %s" % (rhs, "a reg" if ok else "not a reg"))
 
 
-# ---------------------------------------------------------------------------
-# R04: the stopped-ring settle handshake.
-#
-# One property, not three. The live core stops every oscillator, drains a
-# two-flop sampler and then requires three consecutive equal synchronized
-# samples before it latches. Take away the settle state, the sampler or the
-# sample count and what is left publishes a torn word, so no fixture can
-# separate them. Same call as T06 in the tile budget.
-# ---------------------------------------------------------------------------
 def check_r04(sources, target, res):
     name, code = core_text(sources)
     if code is None:
@@ -426,23 +306,6 @@ def check_r04(sources, target, res):
                                 "yes" if stable else "NO", sampler))
 
 
-# ---------------------------------------------------------------------------
-# R05: the board GPIOs are asynchronous to clk, so the control bundle goes
-# through two async_reg stages in the top before anything reads it.
-#
-# Named, not counted. The top has three async_reg registers and the first of
-# them is the reset synchronizer, so "there are at least two" says nothing
-# about the control path. This finds the register that actually samples
-# ui_in and then the register that samples that one, which is the two-stage
-# chain the property is about.
-#
-# The bundle is not required to be ui_in on its own. E.2 puts three more
-# control signals on uio_in and they go through the same chain, so the test
-# is that a register carrying ui_in feeds a second register, whatever else
-# rides alongside it. Which pins have to be in that bundle is a question
-# about the spec rather than about the RTL, and chip/gen_e2_rtl.py R03
-# answers it against OBSERVABILITY.json.
-# ---------------------------------------------------------------------------
 def check_r05(sources, target, res):
     name, code = top_text(sources)
     if code is None:
@@ -479,13 +342,6 @@ def check_r05(sources, target, res):
             "two async_reg stages", ok, detail)
 
 
-# ---------------------------------------------------------------------------
-# R06: every Arm B macro named in config.json is instantiated in the top.
-#
-# The instance names are the keys of MACROS.ro_macro_hard.instances, and the
-# flow places the hardened GDS by those names. A top that does not
-# instantiate them is a chip with no Arm B.
-# ---------------------------------------------------------------------------
 def check_r06(sources, target, res, config_path=None):
     path = config_path or CONFIG_JSON
     name, code = top_text(sources)
@@ -513,13 +369,6 @@ def check_r06(sources, target, res, config_path=None):
                                     if missing else ""))
 
 
-# ---------------------------------------------------------------------------
-# R07: ena takes part in the project reset rather than being tied off.
-#
-# Pulling ena low has to shut down a running oscillator even when the
-# reference clock has stopped, so it belongs in the asynchronous reset and
-# not in the _unused bundle.
-# ---------------------------------------------------------------------------
 def check_r07(sources, target, res):
     name, code = top_text(sources)
     if code is None:
@@ -537,19 +386,7 @@ def check_r07(sources, target, res):
             % ("" if used else "NOT ", "" if tied else "not "))
 
 
-# ---------------------------------------------------------------------------
-# R08: the Arm C ring matches the Arm A ring node for node.
-#
-# Arm C exists so that one arm differs from another in placement treatment
-# and in nothing else. Any fixed difference in the circuit is a confound: a
-# frequency offset between the arms could be the difference rather than the
-# placement. So the two ring modules have to agree cell for cell and net for
-# net once the loop index is normalised, and the check reports the node that
-# differs rather than only that something does.
-# ---------------------------------------------------------------------------
 def _net(expr, env):
-    """Turn n[N_INV/2] into n[15]. Verilog integer parameters divide as
-    integers, so // is the right operator here and / would be wrong."""
     expr = re.sub(r"\s+", "", expr)
     m = re.fullmatch(r"(\w+)\[([^\]]+)\]", expr)
     if not m:
@@ -563,10 +400,6 @@ def _net(expr, env):
 
 
 def ring_signature(code, module, n_inv=30):
-    """The ring as a netlist, not as text. The generate loop is expanded so
-    that two files writing the same chain with different loop bounds compare
-    equal, because they elaborate to the same thing and the only differences
-    worth reporting are the ones that reach the silicon."""
     m = re.search(r"\bmodule\s+%s\b.*?\bendmodule\b" % module, code, re.S)
     if not m:
         return None
@@ -645,7 +478,6 @@ def check_r08(sources, target, res):
             else "identical, %d cells each" % a["n_cells"])
 
 
-
 STRUCTURAL = [check_r01, check_r02, check_r03, check_r04,
               check_r05, check_r06, check_r07, check_r08]
 
@@ -684,11 +516,6 @@ def _sub(sources, name, old, new, count=1):
 
 
 def _armc_fixture(tap):
-    """Deliberately written with the opposite loop bounds to ro_macro.v. The
-    chain elaborates to the same thirty inverters either way, so a passing
-    control here is what proves R08 compares netlists and not text. An
-    earlier version compared the loop bounds and reported a difference that
-    does not reach the silicon."""
     return ("`timescale 1ps/1ps\n"
             "module ro_armc #(parameter integer N_INV = 30,\n"
             "                 parameter integer IDX = 0)\n"
@@ -728,13 +555,7 @@ def selftest():
             bad = set(b for b in bad if b.startswith("R"))
         return bad, r
 
-    # Each fault names the whole set of checks it is allowed to trip. Every
-    # entry is a single check except R01, which is deliberately two: a
-    # part-select on an expression is a syntax error, so the compiler catches
-    # it as well. R01 exists to catch it on a machine with no compiler, and
-    # both firing is the correct answer rather than an overlap to merge away.
 
-    # The control. Nothing planted, nothing should fire.
     bad, r = fires(live)
     if bad:
         print("  CONTROL FAILED: the untouched live design fails %s"
@@ -771,9 +592,6 @@ def selftest():
                    '    (* async_reg = "true" *) reg [10:0] ui_sync;',
         "reg [10:0] ui_meta;\n    reg [10:0] ui_sync;"), None))
 
-    # The second R05 fault is the one E.2 made reachable: the chain is still
-    # there and still two stages deep, but the control bits are taken off the
-    # port instead of out of it. Counting stages cannot see this.
     cases.append(({"R05"}, _sub(
         live, top, "ui_meta      <= {uio_in[3:1], ui_in[7:0]};",
         "ui_meta      <= 11'b0;"), None))
@@ -787,9 +605,6 @@ def selftest():
         live, top, "wire async_project_rst_n = rst_n & ena;",
         "wire async_project_rst_n = rst_n;"), None))
 
-    # R08 needs both rings in one set, so the fixture supplies an Arm C that
-    # matches, then breaks the tap. The matching version is the control for
-    # this check: without it R08 could be a check that only ever fails.
     good = dict(live)
     good["ro_armc.v"] = _armc_fixture("n[N_INV/2]")
     bad8, r8 = fires(good)
@@ -803,12 +618,6 @@ def selftest():
     broken["ro_armc.v"] = _armc_fixture("n[N_INV]")
     cases.append(({"R08"}, broken, None))
 
-    # The E01 fixture is planted in ro_macro.v on purpose. A missing
-    # semicolon inside the core would also stop R03 from finding the
-    # assignment it reads, and then the fault would trip two checks for a
-    # reason that has nothing to do with either of them. ro_macro.v is read
-    # by no structural check unless an Arm C ring is in the set, and this one
-    # is the live set.
     if have_iv:
         cases.append(({"E01"}, _sub(
             live, "ro_macro.v", "wire [N_INV:0] n;", "wire [N_INV:0] n"),
@@ -869,11 +678,6 @@ def main():
         print("")
 
     live_bad = res.failed("live")
-    # Not compiling anything and failing to compile are different answers and
-    # deserve different exit codes. A machine with no iverilog gets 2, which
-    # says the structural half passed and the compiler half did not run. CI
-    # installs iverilog and requires 0, so the enforcement point is there
-    # and a local run without iverilog does not read red every time.
     uncompiled = not live_info["available"]
     structural_bad = [c for c in live_bad if not c.startswith("E")]
 
@@ -886,13 +690,6 @@ def main():
         print("  the live design passes everything that applies to it.")
 
     if a.json:
-        # Only the structural half is recorded. Whether iverilog was
-        # installed is a fact about the machine, not about the RTL, and this
-        # file is diffed in the gate: a run on a machine without a compiler
-        # would otherwise disagree with a run on one that has it, forever,
-        # for a reason that has nothing to do with the design. The compiler
-        # half is enforced by this script's exit code instead. Same shape as
-        # the manifest that could not carry its own hash.
         rows = [r for r in res.rows if not r["id"].startswith("E")]
         out = {"top_module": TOP_MODULE,
                "sets": {"live": sorted(live)},

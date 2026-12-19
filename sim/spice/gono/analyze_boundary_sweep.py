@@ -1,58 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Read the boundary sweep from gen_boundary_sweep.py.
-
-The question is item 1's question asked through item 2's worst selector path. At
-every enable-fall phase, does the first counter flop resolve to a clean rail, and
-does the captured count only ever move by one edge as the fall moves later.
-
-High levels and low levels are kept apart here, and that is the whole reason
-this file exists in the shape it does. The first version of it did what item 2's
-analyzer does, took the narrowest level at each node and compared them, and on
-B15 it reported a pulse arriving at sel_ro 182 ps wider than it left the tap.
-A selector cannot widen a pulse, so I went and looked at the waveform.
-
-What the waveform says, on B15 at the fast corner. The tap runs 539 ps high and
-583 ps low. At sel_ro the same ring runs 721 ps high and 401 ps low. The period
-is 1122 ps at both nodes, to the picosecond, so no edge is being lost. The rise
-travels the path in 360 ps and the fall in 541 ps, and that 181 ps of asymmetry
-moves the trailing edge without moving the leading one. The high level grows by
-181 ps and the low level shrinks by the same 181 ps.
-
-So the narrowest level at the tap is a high and the narrowest level at sel_ro is
-a low, and item 2 compared one against the other. Its headline, that levels
-shorten by up to 25.0%, is not a shortening of anything. Nothing about item 2's
-pass changes, because that rested on every edge arriving and the period is
-preserved exactly. What changes is the alarm it raised about item 1, which is
-the thing this sweep was written to answer.
-
-The counter's first stage is a rising-edge flop. Through B15 the level after
-each rising edge is longer than it was at the tap, not shorter. The selector is
-helping that flop rather than starving it. The low level is the one that
-shrinks, to 401 ps, which is the gap between one clock and the next.
-
-That is a steady-state argument and this sweep is about the boundary, where the
-last high level is cut short by the enable falling inside it. Below some width a
-pulse stops being a narrow rectangle and becomes a bump that never reaches the
-rail, and no amount of arithmetic about delays will say where that width is.
-Hence the simulation.
-
-A swallowed last pulse is not a failure. It costs one edge out of roughly twenty
-thousand, which is what item 1 already accepted and what the settle handshake
-absorbs, since the core publishes only after three equal reads. The failure I am
-looking for is a pulse that lands near the flop's resolving threshold and leaves
-q at mid-rail, because a hung flop is a corrupt word rather than a lost count.
-
-The final-edge test does not compare totals over a window. The selector delays
-every edge, so a total count reports the last one as lost for a reason that has
-nothing to do with the circuit. Item 6 and then item 2 both cost me time to that
-same mistake.
-
-Run:
-    python3 analyze_boundary_sweep.py /tmp/bndsweep --vdd 1.95
-    python3 analyze_boundary_sweep.py --selftest
-"""
+"""Read the boundary sweep from gen_boundary_sweep.py."""
 
 import argparse
 import csv
@@ -67,12 +16,11 @@ if HERE not in sys.path:
 
 from analyze_mux_sweep import crossings, median, read_raw  # noqa: E402
 
-T_START_NS = 8.0        # ring is enabled at 2 ns; ignore the startup transient
-T_RESET_NS = 1.5        # q is counted only after the reset is released
-BAND_FRAC = 0.01        # tolerated fraction of tail samples inside the forbidden band
-RAIL_FRAC = 0.05        # how close to a rail the settled level has to sit
-MIN_SPREAD_S = 50e-12   # boundary pulses must differ by at least this before the
-                        # fixed-time and fixed-fraction models can be told apart
+T_START_NS = 8.0
+T_RESET_NS = 1.5
+BAND_FRAC = 0.01
+RAIL_FRAC = 0.05
+MIN_SPREAD_S = 50e-12
 
 
 def stdev(xs):
@@ -84,7 +32,6 @@ def stdev(xs):
 
 
 def fall_time(directory, k):
-    """The enable-fall time this deck was built for, read back out of the deck."""
     path = os.path.join(directory, "bnd_%02d.spice" % k)
     if not os.path.isfile(path):
         return None
@@ -96,7 +43,6 @@ def fall_time(directory, k):
 
 
 def last_high(xs):
-    """Width and start of the final complete high level, a rise closed by a fall."""
     for i in range(len(xs) - 1, 0, -1):
         if xs[i][1] < 0 and xs[i - 1][1] > 0:
             return xs[i][0] - xs[i - 1][0], xs[i - 1][0]
@@ -104,7 +50,6 @@ def last_high(xs):
 
 
 def last_low(xs):
-    """Width of the final complete low level, a fall closed by a rise."""
     for i in range(len(xs) - 1, 0, -1):
         if xs[i][1] > 0 and xs[i - 1][1] < 0:
             return xs[i][0] - xs[i - 1][0]
@@ -112,12 +57,6 @@ def last_low(xs):
 
 
 def steady_delays(tap, sel, t0, t_fall):
-    """Rise delay, fall delay and ring period, all measured away from the boundary.
-
-    Rise and fall are kept separate because their difference is what moves the
-    trailing edge of every level, and lumping them into one delay is how the
-    first version of this analysis ended up reporting a widened pulse.
-    """
     def match(src, dst):
         gaps = []
         for x in src[:-1]:
@@ -138,7 +77,6 @@ def steady_delays(tap, sel, t0, t_fall):
 
 
 def tail_state(t, v, tail_ns, vdd):
-    """Fraction of the settle tail inside the forbidden band, and the final level."""
     lo, hi = 0.2 * vdd, 0.8 * vdd
     start = t[-1] - tail_ns * 1e-9
     tail = [vi for ti, vi in zip(t, v) if ti >= start]
@@ -150,7 +88,6 @@ def tail_state(t, v, tail_ns, vdd):
 
 
 def read_phase(directory, path, vdd, tail_ns):
-    """Everything one phase deck has to say."""
     k = int(os.path.basename(path)[4:6])
     t, vec = read_raw(path)
     if len(vec) < 3:
@@ -171,14 +108,8 @@ def read_phase(directory, path, vdd, tail_ns):
     tap_hi, tap_rise = last_high(x_tap)
     sel_hi, _ = last_high(x_sel)
 
-    # If the steady window held too few edges the delay is unknown, and an
-    # unknown delay must not quietly become a verdict. Without this the phase
-    # reports its final edge as swallowed, which reads as a real result and is
-    # only a measurement that never happened.
     measured = bool(period) and bool(tap_rise)
 
-    # The last high at the tap is the boundary pulse. It reached the flop only if
-    # a rising edge turned up at sel_ro one rise-delay later.
     arrived = False
     if measured:
         want = tap_rise + rise_d
@@ -196,13 +127,6 @@ def read_phase(directory, path, vdd, tail_ns):
 
 
 def compare_models(rows):
-    """Does the selector change a high level by a fixed time or by a fixed fraction?
-
-    Both are fitted to the boundary pulses this sweep produced and judged on the
-    spread of what they leave behind. Highs are compared against highs. Comparing
-    the narrowest level at one node against the narrowest at the other is the
-    error this whole file was rewritten to stop repeating.
-    """
     pairs = [(r["tap_hi"], r["sel_hi"]) for r in rows if r["arrived"] and r["tap_hi"] > 0]
     if len(pairs) < 4:
         return None
@@ -291,12 +215,6 @@ def report(rows, models, csv_path=None):
                         "phases: " + ", ".join("%d to %d: %+d" % (i, i + 1, d)
                                                for i, d in bad[:6]))
 
-    # A sweep that never changes the count never moved the enable fall past a
-    # ring edge, so it never reached the boundary it exists to test and every
-    # phase below is the same easy case repeated. The slow corner found this:
-    # the default 38 steps span 1.9 ns, which is longer than the ring period at
-    # tt and ff but only half of it at ss, and the run came back clean without
-    # having tested anything. A vacuous pass is worse than a failure.
     if len(counts) > 1 and max(counts) == min(counts):
         problems.append("the count is %d at every phase, so the sweep never "
                         "crossed a ring edge and never reached the boundary. "
@@ -335,19 +253,7 @@ def report(rows, models, csv_path=None):
     return 0
 
 
-# --------------------------------------------------------------------------
-# Self-test. An analysis that has never failed has not been tested, so this
-# plants each fault it claims to catch and checks that it catches it.
-# --------------------------------------------------------------------------
-
 def _tap_highs(period, t_start, t_stop):
-    """High intervals of a ring that runs from t_start and is stopped at t_stop.
-
-    Wherever t_stop lands inside a high level, that level is cut short. The
-    truncated one is the boundary pulse, and varying its width is the whole
-    point of the phase sweep, so the synthetic has to reproduce that rather than
-    a train of identical pulses.
-    """
     highs, k = [], 0
     while True:
         rise = t_start + k * period
@@ -383,13 +289,6 @@ def _write_raw(d, k, t, tap, sel, q):
 
 def _synth(d, k, vdd, period, t_fall, rise_d, fall_d, min_width,
            hang=False, extra_edges=0):
-    """A stopped ring, the selector's version of it, and the flop it clocks.
-
-    The selector is modelled the way the waveform says it behaves: the rising
-    edge moves by one delay and the falling edge by another, so the high level
-    changes by the difference. A tap pulse narrower than min_width is dropped
-    entirely, standing in for a bump the real gates cannot respond to.
-    """
     step = 2e-12
     t = [i * step for i in range(int(20e-9 / step))]
 
@@ -408,7 +307,7 @@ def _synth(d, k, vdd, period, t_fall, rise_d, fall_d, min_width,
 
     if extra_edges:
         a = int(len(q) * 0.55)
-        q = q[:a] + [vdd - v for v in q[a:a + 400]] + q[a + 400:]   # two crossings
+        q = q[:a] + [vdd - v for v in q[a:a + 400]] + q[a + 400:]
     if hang:
         cut = int(len(q) * 0.75)
         q = q[:cut] + [0.5 * vdd] * (len(q) - cut)
@@ -423,7 +322,6 @@ def selftest():
     import tempfile
 
     vdd, period = 1.95, 1.13e-9
-    # B15's own numbers, so the synthetic behaves like the path being swept.
     RISE, FALL = 0.360e-9, 0.541e-9
     ok = True
 
@@ -459,11 +357,6 @@ def selftest():
 
     print("self-test of analyze_boundary_sweep")
 
-    # 14.0 to 14.98 ns walks the enable fall through a whole ring period, so the
-    # boundary pulse width varies instead of repeating. Starting this late also
-    # leaves enough steady edges after 8 ns for the path delay to be measured,
-    # which an earlier version of this sweep did not and which showed up as
-    # phases reporting a swallowed edge when they had simply not been measured.
     full = dict(base=14.0e-9, step=0.14e-9, n=8)
 
     run("a clean sweep passes", sweep(**full), expect_fail=False)
@@ -476,14 +369,10 @@ def selftest():
         sweep(extra_edges=lambda k: 1 if k == 4 else 0, **full), expect_fail=True,
         check=lambda rows, text: "more than one edge" in text)
 
-    # min_width here is set above the narrowest boundary pulse the sweep makes,
-    # so one phase produces a tap pulse the gates cannot pass on.
     run("a pulse too narrow to survive is reported, not failed",
         sweep(min_width=200e-12, **full), expect_fail=False,
         check=lambda rows, text: any(r["measured"] and not r["arrived"] for r in rows))
 
-    # The asymmetry is what this has to get right, and getting it backwards is
-    # the bug that sent me to the waveform in the first place.
     def fitted_offset(text):
         m = re.search(r'fixed time\s+([+-][0-9]+) ps', text)
         return float(m.group(1)) if m else None
@@ -502,12 +391,6 @@ def selftest():
         sweep(rise_d=0.360e-9, fall_d=0.240e-9, **full), expect_fail=False,
         check=lambda rows, text: "shortens every high level" in text)
 
-    # Every fall lands in the same low level here, so every boundary pulse comes
-    # out the same width and neither model can be preferred. It also never moves
-    # the fall past a ring edge, which is the second thing wrong with a sweep
-    # this narrow and the reason it now fails rather than passes with a note.
-    # The slow-corner run is what taught me these are the same mistake: it came
-    # back clean having never reached the boundary at all.
     run("a sweep too narrow to separate the models says so, and fails for not "
         "reaching the boundary",
         sweep(base=12.80e-9, step=0.10e-9, n=5), expect_fail=True,
@@ -540,12 +423,6 @@ def main():
     if not files:
         raise SystemExit("no bnd_*.raw.txt in %s; run the decks first" % args.directory)
 
-    # One deck per phase is written into this directory, so the deck count is
-    # the expected N and this script does not have to know the grid. Added
-    # 2026-09-17 after analyze_flop_sweep.py passed on 36 of 38 phases without
-    # saying so, two decks having been killed mid-run. This file already
-    # printed its phase count in the summary, which is how a reader could have
-    # caught it, but printing a number is not the same as failing on it.
     decks = [d for d in glob.glob(os.path.join(args.directory, "bnd_*.spice"))
              if not os.path.basename(d).startswith("portable_")]
     if decks and len(files) != len(decks):

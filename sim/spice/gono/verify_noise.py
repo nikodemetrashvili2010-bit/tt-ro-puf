@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent consistency check of the noise-floor result (re-derives it from raw
-logs). Fresh code, raw inputs only: the twelve ngspice logs and the archived
-nominal log. It imports nothing from analyze_noise.py, so a mistake in that
-script cannot pass this one, and it hardcodes the figures that appear in the
-paper and the results writeup so that editing a log without editing the prose
-fails here rather than in review.
-
-Everything checked is arithmetic on printed frequencies. The thermal-jitter
-estimate is not checked against a number, because it depends on a modelling
-choice (gamma, and which capacitance counts as the node load) rather than on the
-logs alone; what is checked is that it stays well under the counter granularity,
-which is the claim the writeup actually makes.
-"""
+"""Re-derive the noise floor result from the raw logs, no imports."""
 import math
 import os
 import re
@@ -26,7 +13,7 @@ NOM = os.path.join(PROJ, "dualarm", "build_current", "dualarm_par_out.txt")
 
 PAIRS = [(i, i + 1) for i in range(0, 16, 2)]
 WINDOW, FREF = 1000, 25e6
-SIGMA_RING, RESIDUAL = 0.062, 0.183
+SIGMA_RING, RESIDUAL = 0.345, 0.183
 
 ok = fail = 0
 
@@ -158,9 +145,9 @@ frac = jit / (math.sqrt(n) * (1.0 / (st.fmean(nom) * 1e6))) * 100
 check("averaged thermal jitter stays well under the counter granularity, so the "
       "counter is the floor", frac < rms / 2.0,
       f"{frac:.5f} against {rms:.5f}")
-check("the floor sits 48, 207 and 141 times below the mismatch scale, the "
+check("the floor sits 265, 207 and 141 times below the mismatch scale, the "
       "tightest pair and the compensation residual",
-      round(SIGMA_RING / rms) == 48 and round(min(marg) / rms) == 207
+      round(SIGMA_RING / rms) == 265 and round(min(marg) / rms) == 207
       and round(RESIDUAL / rms) == 141)
 
 print()

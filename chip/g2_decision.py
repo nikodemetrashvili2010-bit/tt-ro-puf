@@ -1,41 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The G.2 gate: Arm C or the load ladder, against a rule frozen first.
-
-G.2's acceptance condition is that research value, area, cost and schedule
-are documented. This script does the part of that a script can do.
-
-It does not score research value. A weighted total where the same person
-picks both the weights and the scores is an opinion in a table, and the
-argument between the two options is written out in
-`docs/phaseE_g2_decision.md` where a reader can disagree with it. What lives
-here is the filter: six hard constraints, every one of them evaluated against
-a number measured in E.1a or E.1b, applied to every size and density of both
-options. An option that fails a hard constraint is out and no amount of
-research value brings it back.
-
-`G2_CRITERIA.json` is the rule and it was written on 27 August, before either
-option had been put through it. Its SHA-256 is recorded here, in the writeup
-and in `PLAN_TO_DECEMBER.md`, and `--freeze-check` requires every one of
-those it can see to agree. In CI it sees two: the plan is not mirrored to the
-public clone, so it is reported as absent there rather than silently passing.
-That is the same discipline `check_tolerances.py` applies to the A.5
-tolerances and for the same reason: a threshold written after seeing the
-answer is a description of the answer.
-
-Two of the criteria inputs are estimates rather than measurements, the
-working days each option takes to build and the risk that the flow cannot
-deliver it. Both live in the criteria file rather than in this script, so
-they were frozen with the rule instead of chosen next to the result, and both
-carry the reasoning they rest on.
-
-Usage:
-    python3 g2_decision.py --selftest
-    python3 g2_decision.py --freeze-check
-    python3 g2_decision.py
-    python3 g2_decision.py --json /tmp/g2.json
-"""
+"""The G.2 gate, Arm C or the load ladder, against a rule frozen first."""
 
 import argparse
 import hashlib
@@ -50,8 +16,6 @@ CRITERIA = os.path.join(HERE, "G2_CRITERIA.json")
 BUDGET = os.path.join(HERE, "TILE_BUDGET.json")
 COST = os.path.join(HERE, "ARMC_COST.json")
 
-# SHA-256 of G2_CRITERIA.json as frozen on 2026-08-27. Also written into
-# docs/phaseE_g2_decision.md and PLAN_TO_DECEMBER.md. All four have to agree.
 FROZEN_SHA256 = \
     "c4e3d3049d0e99b21974bf77413c83a7da90a3a5c18a61bafad5079757a62c77"
 
@@ -65,19 +29,6 @@ OPS = {
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -98,12 +49,7 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------- the options
-
 def build_options(budget, cost, criteria):
-    """One row per priced configuration, carrying every field the criteria
-    name. Nothing here decides anything; it only puts the numbers measured on
-    the two previous days into the shape the rule expects."""
     inputs = criteria["declared_inputs"]
     existing = criteria["existing_oscillators"]
     committed = criteria["committed"]["tiles"]
@@ -119,8 +65,6 @@ def build_options(budget, cost, criteria):
             "existing_oscillators": existing,
             "area_um2": r["total_um2"],
             "pct_of_free": r["pct_of_free"],
-            # Nothing is added to the die, so the tile count only changes if
-            # the option does not fit in the free row area.
             "tiles_required": committed if r["total_um2"] <= free
             else committed + 1,
             "extra_input_pins": r["extra_select_bits"],
@@ -145,11 +89,6 @@ def build_options(budget, cost, criteria):
             "routed_um": r["routed_um"],
         })
 
-    # Building both. The plan says not to force both into a compromised
-    # floorplan, and that is a judgement, so rather than assert it the
-    # combination goes on the table and the frozen rule gets to answer. Its
-    # area is the two added, its days are the two builds one after the other,
-    # and its oscillator count is both new arms.
     big = max(cost["priced"]["ladder"], key=lambda r: r["rungs"])
     for r in cost["priced"]["armc"]:
         if r["rings"] != max(x["rings"] for x in cost["priced"]["armc"]):
@@ -175,17 +114,6 @@ def build_options(budget, cost, criteria):
 
 
 def apply_rule(rows, criteria):
-    """Every well-formed hard constraint against every option, no partial
-    credit.
-
-    A constraint naming a field the options do not carry, or using an
-    operator this script has no code for, is malformed and is skipped rather
-    than counted as a failure. That is deliberate. A malformed rule is a
-    wiring mistake in the gate, not a verdict on an option, and if it were
-    scored as a failure it would knock every option out at once and the
-    "nothing survives" check would fire instead of the one that can say what
-    is actually wrong. G02 and G03 are the checks that catch it.
-    """
     for row in rows:
         failed = []
         for h in criteria["hard"]:
@@ -201,15 +129,6 @@ def apply_rule(rows, criteria):
 
 
 def recommend(rows, criteria):
-    """The preference order, applied to whatever survived.
-
-    The first two entries in the order are about research value and this
-    script does not judge them, so it stops at the point where judgement
-    starts and hands back every survivor grouped by option. What it does
-    settle is the size: within an option, the largest surviving ring count,
-    because more independent oscillators is strictly better for every
-    comparison the paper wants to make and nothing in the rule penalises it.
-    """
     survivors = [r for r in rows if r["survives"]]
     best = {}
     for r in survivors:
@@ -220,8 +139,6 @@ def recommend(rows, criteria):
             best[r["option"]] = r
     return survivors, best
 
-
-# -------------------------------------------------------------- the checks
 
 def run_checks(budget, cost, criteria, rows, survivors, best,
                criteria_path=CRITERIA, frozen=None):
@@ -276,17 +193,6 @@ def run_checks(budget, cost, criteria, rows, survivors, best,
             all(b in survivors for b in best.values()),
             "%d recommendations" % len(best))
 
-    # A rule that passes everything put to it has not been tested. The
-    # first version of this check tested it by requiring some real option to
-    # be rejected, and it failed on the first real run: all twelve survive,
-    # because the die has enough spare room that nothing on the table is
-    # close to any limit. That is a fact about the floorplan, not a fault, so
-    # the check was wrong rather than the data. See the writeup.
-    #
-    # What replaces it is a control. A probe that is unacceptable on every
-    # axis is run through the same rule, and every constraint has to reject
-    # it. The probe is built here and is never an option; it cannot pass by
-    # the space happening to be roomy.
     probe = {"option": "probe", "label": "control probe",
              "new_oscillators": 0, "existing_oscillators": 0,
              "area_um2": 1e9, "pct_of_free": 1e6, "tiles_required": 99,
@@ -302,8 +208,6 @@ def run_checks(budget, cost, criteria, rows, survivors, best,
             % (",".join(sorted(got)) or "nothing", ",".join(sorted(want))))
     return res
 
-
-# ------------------------------------------------------------------ report
 
 def report(rows, survivors, best, criteria, budget):
     print("G.2 gate, rule frozen %s, sha256 %s"
@@ -347,8 +251,6 @@ def report(rows, survivors, best, criteria, budget):
           % criteria["committed"]["tiles"])
 
 
-# ---------------------------------------------------------------- selftest
-
 def fixture_criteria(tmpdir, mutate=None):
     base = {
         "frozen": "2026-01-01",
@@ -386,8 +288,6 @@ def fixture_inputs(free=10000.0, def_hash="abc", mutate_cost=None):
               "die": {"width_um": 334.88, "height_um": 225.76},
               "source": {"sha256": {"def": def_hash}}}
     priced = {"armc": [], "ladder": []}
-    # One size under the line, one over it, and one too small to qualify, so
-    # the fixture space contains a survivor and two different rejections.
     for rings, total in ((4, 1000.0), (16, 3000.0), (16, 9000.0)):
         priced["armc"].append({
             "rings": rings, "density_label": "d%d" % int(total),
@@ -478,10 +378,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # G09 cannot be reached from a criteria or cost file: recommend() picks
-    # only from survivors, so the check guards the recommender. The fault
-    # comes from the other side, by handing run_checks a recommendation that
-    # was never in the survivor list.
     res3, rows3, surv3, best3 = run_fixture(tmp)
     stranger = dict(rows3[0])
     stranger["label"] = "never survived"
@@ -496,7 +392,6 @@ def selftest():
         print("  FAIL  G09  tripped %s" % (", ".join(r4.failed()) or "nothing"))
         ok = False
 
-    # And the ordering rule itself: the largest surviving size wins.
     if best3 and best3.get("armc", {}).get("new_oscillators") == 16:
         print("  ok    order  the largest surviving ring count is chosen")
     else:
@@ -508,12 +403,6 @@ def selftest():
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------------- main
-
-# Where the hash is written down. The writeup is mirrored to the public
-# clone and the plan is not, so CI only ever sees the first of these. Both
-# are checked wherever they exist and a file that is absent is reported as
-# absent rather than counted as agreement.
 RECORDED_IN = (("docs/phaseE_g2_decision.md", True),
                ("PLAN_TO_DECEMBER.md", False))
 

@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Check the Phase A input manifest against the source list and the disk.
-
-Written not to share code with `fetch_inputs.py`. The check that matters is the
-one that does not need the fetcher to be right: given the files, this re-derives
-every size and every SHA-256 itself and compares. Where the files are absent,
-in CI or on a machine that never fetched them, it falls back to the manifest's
-own digest, which catches a manifest edited by hand but cannot catch a file
-that changed under it.
-Both are reported separately so nobody reads the weaker one as the stronger one.
-
-    python3 verify_inputs.py                  # manifest only
-    python3 verify_inputs.py --inputs inputs  # manifest and the bytes
-    python3 verify_inputs.py --selftest       # planted faults
-"""
+"""Check the Phase A input manifest against the source list and the disk."""
 
 import argparse
 import hashlib
@@ -161,10 +148,6 @@ def verify(manifest, sources, inputs_dir=None, rep=None, census=None):
     return rep
 
 
-# --------------------------------------------------------------------------
-# selftest
-
-
 def selftest():
     """Plant each fault this file exists to catch and confirm it is caught."""
     entry = {
@@ -177,8 +160,6 @@ def selftest():
         {"repo": "r", "path": "src/a.v", "class": "netlist"}]}]}
 
     def manifest(entries):
-        # copy, or a case that edits m["inputs"][0] in place poisons every case
-        # after it and the ones that "pass" are passing for the wrong reason
         entries = [dict(e) for e in entries]
         return {"schema": "phaseA-manifest/1",
                 "repos": {"r": {"commit": "a" * 40}},

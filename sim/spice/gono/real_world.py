@@ -1,36 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""What the release build does on a bench rather than in a nominal deck.
-
-Every other number in this directory comes from an oscillator on an ideal
-supply, at one temperature, with nothing else on the die. This script puts
-the release build (dualarm/build_armc, run 83) back into the physical world
-and asks five questions of it, each from files in the repository:
-
-  heat       how much power a running ring burns, how far that warms it, and
-             whether the warming could move a bit
-  current    how hard the ring wires, the rails and the power vias are driven,
-             against the electromigration limits the sky130 tech LEF declares
-  supply     how far the supply sags under a running ring through the real
-             power grid in the DEF, and what that does to a pair's gap
-  taps       whether every row still has its well taps at the flow's spacing
-             after 1024 cells were fixed by hand around them
-  bits       all three arms together in a Monte Carlo over dies, with mismatch,
-             the supply term, reading noise and the three corners
-
-The supply currents come from SPICE decks run for this purpose, archived under
-real_world/, and the frequencies from the lumped and distributed-RC decks under
-rc3/. Nothing here is fitted to the answer it reports.
-
-Things it does not model, said once here and again in the output: the Tiny
-Tapeout top-level grid, package and board, which feed the met4 stripes; the
-inside of the Arm B macro's own power grid; mismatch that changes with voltage
-and temperature. Where a number rests on an assumption the output says which.
-
-Run: python3 real_world.py            (exit 1 if any check fails)
-     python3 real_world.py --selftest (plants the faults the checks exist for)
-"""
+"""What the release build does on a bench and not in a nominal deck."""
 
 import json
 import math
@@ -48,31 +19,23 @@ DEF_NAME = "tt_um_nikodemetrashvili20_ro_puf.def"
 PWR = os.path.join(HERE, "real_world")
 RC3 = os.path.join(HERE, "rc3")
 
-# sky130 tech LEF, efabless/skywater-pdk-libs-sky130_fd_sc_hd at 5a42fd0,
-# tech/sky130_fd_sc_hd__nom.tlef: sheet resistance in ohm/sq, via resistance
-# in ohm per cut, and the electromigration limits it declares at Tj = 90 C,
-# DC average and AC RMS in mA per um of width, cuts in mA per cut (DC only).
 RSQ = {"met1": 0.125, "met2": 0.125, "met3": 0.047, "met4": 0.047}
 RCUT = {"via": 4.50, "via2": 3.41, "via3": 3.41}
 EM_DC = {"met1": 2.8, "met2": 2.8, "met3": 6.8, "met4": 6.8}
 EM_RMS = {"met1": 6.1, "met2": 6.1, "met3": 14.9, "met4": 14.9}
 EM_CUT = {"mcon": 0.36, "via": 0.29, "via2": 0.48, "via3": 0.48}
-W_MIN_MET1 = 0.14  # um, the width a signal wire can be at its thinnest
-RAIL_W, STRIPE_W = 0.48, 2.40  # um, from the DEF's SPECIALNETS
-# The power via stack at every rail-stripe crossing, from the DEF's VIAS:
-# met1-met2 1x7 cuts, met2-met3 1x6, met3-met4 1x6.
+W_MIN_MET1 = 0.14
+RAIL_W, STRIPE_W = 0.48, 2.40
 STACK_CUTS = {"via": 7, "via2": 6, "via3": 6}
 R_STACK = sum(RCUT[v] / n for v, n in STACK_CUTS.items())
 
-# Silicon, for the heating estimate. Conductivity falls as it warms, so the
-# hot value is the one the check uses.
-K_SI_COLD, K_SI_HOT = 148.0, 100.0  # W/(m K), about 300 K and 400 K
-ALPHA_SI = 8.8e-5  # m^2/s, thermal diffusivity
-THETA_JA = 100.0  # K/W, ASSUMED: package plus board, set high on purpose
+K_SI_COLD, K_SI_HOT = 148.0, 100.0
+ALPHA_SI = 8.8e-5
+THETA_JA = 100.0
 
-SIGMA_RING = 0.062  # percent, per-ring mismatch, sim/spice/mc
+SIGMA_RING = 0.345
 READ_NOISE = (
-    0.0013  # percent rms, one reading at 2048 cycles (analyze_noise.py)
+    0.0013
 )
 PAIRS = [(i, i + 1) for i in range(0, 16, 2)]
 
@@ -96,9 +59,7 @@ def check(name, cond, detail=""):
     return cond
 
 
-# ------------------------------------------------------------------ readers
 def read_def(path):
-    """Rows, components and the power grid of one DEF."""
     txt = open(path).read()
     rows = [
         (int(x), int(y), o, int(n) * int(s))
@@ -143,8 +104,6 @@ def read_def(path):
 
 
 def cell_widths(rows, cells):
-    """dbu width of every row cell: the next origin in its row, or the row end.
-    Exact on a final DEF, which the fill step leaves covered edge to edge."""
     ends = {}
     for x, y, o, w in rows:
         ends.setdefault(y, []).append((x, x + w))
@@ -175,7 +134,6 @@ def ring_cells(cells, arm, ring):
 
 
 def meas(path, names):
-    """ngspice .meas results from a log, by name."""
     txt = open(path, errors="ignore").read()
     out = {}
     for n in names:
@@ -185,7 +143,6 @@ def meas(path, names):
 
 
 def freqs(path, n=16):
-    """f0..f15 in MHz from a sixteen-ring log."""
     d = {
         int(k): float(v) / 1e6
         for k, v in re.findall(
@@ -196,25 +153,13 @@ def freqs(path, n=16):
 
 
 def one_freq(path):
-    """The f printed by a single-ring deck (20 periods over tp), in MHz."""
     m = re.search(
         r"^tp\s*=\s*([0-9.eE+-]+)", open(path, errors="ignore").read(), re.M
     )
     return 20.0 / float(m.group(1)) / 1e6 if m else None
 
 
-# ------------------------------------------------------------------- IR grid
 def solve_grid(g, loads, fixed="ends", tol=1e-12, it_max=20000):
-    """Drop at every node of one supply net for given current draws.
-
-    g       rails [(y, x1, x2)], stripes [(x, y1, y2)], stacks [(x, y)], dbu
-    loads   {("rail", y, x): amps} drawn at a rail point, or
-            {("stripe", x, y): amps} drawn straight off a stripe
-    fixed   "ends": only the two ends of each met4 stripe sit at the supply,
-            the worst the Tiny Tapeout grid could do. "stripes": every point
-            of every stripe sits at the supply, the best it could do.
-    Returns ({node: volts of drop}, {edge: amps}).
-    """
     edges = []
     node_id = {}
 
@@ -278,7 +223,6 @@ def solve_grid(g, loads, fixed="ends", tol=1e-12, it_max=20000):
     rhs = [0.0] * n
     for key, amps in loads.items():
         rhs[node_id[key]] += amps
-    # conjugate gradient on the free nodes, fixed nodes held at zero drop
     free = [i for i in range(n) if not is_fixed[i]]
 
     def apply(v):
@@ -315,12 +259,9 @@ def solve_grid(g, loads, fixed="ends", tol=1e-12, it_max=20000):
 
 
 def ring_loads(cells, widths, net, amps):
-    """Spread a ring's supply current over its cells, each at its own rail."""
     per = amps / len(cells)
     loads = {}
     for name, master, x, y, o in cells:
-        # N and FN rows: VGND on the bottom edge, VPWR on the top. FS and S
-        # are mirrored top to bottom, so the rails swap.
         flipped = o in ("FS", "S")
         y_vpwr = y if flipped else y + 2720
         y_vgnd = y + 2720 if flipped else y
@@ -330,13 +271,11 @@ def ring_loads(cells, widths, net, amps):
     return loads
 
 
-# ------------------------------------------------------------ the arms' data
 ARMS_POWER = {"A": ("A00", "A04", "A14"), "C": ("C00", "C04", "C14")}
 CORNER_V = {"tt": 1.80, "ss": 1.60, "ff": 1.95}
 
 
 def power_table(pwr_dir):
-    """{(tag, corner): (MHz, supply amps avg, rms, peak)}, power logs."""
     out = {}
     for fn in sorted(os.listdir(pwr_dir)):
         m = re.fullmatch(r"([AC]\d\d)_(tt|ss|ff)_pwr_out\.txt", fn)
@@ -355,7 +294,6 @@ def power_table(pwr_dir):
 
 
 def arm_freqs(rc3_dir, arm, corner):
-    """Sixteen frequencies of one arm at one corner, lumped model, MHz."""
     sub = os.path.join(
         rc3_dir, "arm%s" % arm + ("" if corner == "tt" else "_" + corner)
     )
@@ -382,8 +320,6 @@ def armb_freqs(corner):
 
 
 def pushing_and_tempco():
-    """Supply pushing per volt and the worst temperature coefficient, per ring,
-    from the baseline's operating-point logs (tt, sixteen Arm A rings)."""
     f = {
         v: freqs(os.path.join(HERE, "noise_vdd_%d_out.txt" % v))
         for v in (1620, 1800, 1980)
@@ -409,20 +345,9 @@ def gaps_pct(f):
     return [abs(f[a] - f[b]) / m * 100.0 for a, b in PAIRS]
 
 
-# --------------------------------------------------------------- Monte Carlo
 def monte_carlo(
     design, ir_pct, rng, dies=20000, sigma=SIGMA_RING, noise=READ_NOISE
 ):
-    """design {"ss", "tt", "ff": sixteen MHz on one parasitic model, and
-    optionally "rc": the full RC network at tt}; ir_pct sixteen shifts, in
-    percent.
-
-    Entropy, the reader's score, uniqueness and reading flips use "rc" when it
-    is there, the model the headline figures use. Corner flips compare ss and
-    ff against tt on the one model all three corners share, so a difference
-    between models is never counted as a flip. Mismatch is drawn once per die
-    and held at every corner, which is an assumption: real mismatch moves
-    somewhat with supply and temperature."""
     head = design.get("rc", design["tt"])
     predicted = bits([f * (1 + d / 100.0) for f, d in zip(head, ir_pct)])
     ones = [0] * 8
@@ -477,7 +402,6 @@ def monte_carlo(
     }
 
 
-# ---------------------------------------------------------------------- main
 def run(
     rel=REL, base=BASE, pwr_dir=PWR, rc3_dir=RC3, dies=20000, seed=20260920
 ):
@@ -486,7 +410,7 @@ def run(
     metrics = json.load(open(os.path.join(rel, "metrics.json")))
     pw = power_table(pwr_dir)
     push, tc = pushing_and_tempco()
-    s_push = st.fmean(push)  # fraction per volt
+    s_push = st.fmean(push)
     result = {}
 
     print("== signoff counts on the release build, from its metrics.json ==")
@@ -537,7 +461,7 @@ def run(
             ys = [c[3] for c in cs] + [c[3] + 2720 for c in cs]
             area[(arm, ring)] = (
                 (max(xs) - min(xs)) * (max(ys) - min(ys)) / 1e6
-            )  # um^2
+            )
     p_ff = [pw[k][1] * CORNER_V["ff"] for k in pw if k[1] == "ff"]
     p_spread = (max(p_ff) - min(p_ff)) / st.fmean(p_ff)
     tc_worst = max(tc)
@@ -647,7 +571,7 @@ def run(
     }
     i_tt["B"] = i_tt[
         "A"
-    ]  # same ring; the macro's own run was not repeated here
+    ]
     print(
         "  ring supply current at tt: Arm A %.1f uA, Arm C %.1f uA; Arm B"
         " taken as Arm A's" % (i_tt["A"] * 1e6, i_tt["C"] * 1e6)
@@ -666,9 +590,6 @@ def run(
                 for net in ("VPWR", "VGND"):
                     if arm == "B":
                         mc = macros[ring]
-                        # the macro's own met4 pins sit on the stripes, VPWR at
-                        # x + 21.84 um and VGND at x + 25.14, over y
-                        # 10.64 to 27.44 um
                         xpin = mc[2] + (21840 if net == "VPWR" else 25140)
                         loads = {("stripe", xpin, mc[3] + 19040): i_tt["B"]}
                     else:
@@ -840,10 +761,7 @@ def run(
     return result
 
 
-# ------------------------------------------------------------------ selftest
 def selftest():
-    """Plant the fault each check exists for, and require the check to see
-    it."""
     global ok, fail
     good = bad = 0
 
@@ -852,9 +770,6 @@ def selftest():
         good, bad = good + bool(cond), bad + (not cond)
         print("%s  selftest: %s" % ("PASS" if cond else "FAIL", name))
 
-    # 1. the solver against a line that can be checked by hand: one rail 100 um
-    # long, fed at both ends by stripes held at the supply, 1 mA drawn in the
-    # middle. Each half is 50 um of 0.48 um met1 in parallel with the other.
     g = {
         "rails": [(0, 0, 100000)],
         "stripes": [(0, -1000, 1000), (100000, -1000, 1000)],
@@ -872,14 +787,12 @@ def selftest():
         "each half of that rail carries half the current, 0.5 mA",
         abs(max(rails) - 0.5e-3) < 1e-12 and abs(min(rails) - 0.5e-3) < 1e-12,
     )
-    # 2. cut one feed and the drop has to become the whole path
     g2 = dict(g, stacks=[(0, 0)])
     drop2, _, _ = solve_grid(g2, {("rail", 0, 50000): 1e-3}, "stripes")
     expect(
         "removing one via stack doubles the path, and the solver sees it",
         abs(drop2[("rail", 0, 50000)] - 1e-3 * half) < 1e-12,
     )
-    # 3. a stripe fed only at its ends carries a middle load to both ends
     g3 = {"rails": [], "stripes": [(0, 0, 200000)], "stacks": []}
     drop3, _, _ = solve_grid(g3, {("stripe", 0, 100000): 2e-3}, "ends")
     expect(
@@ -890,7 +803,6 @@ def selftest():
         )
         < 1e-12,
     )
-    # 4. the Monte Carlo has to tell a matched arm from a fixed one
     rng = random.Random(7)
     flat = [570.0] * 16
     fixed = [570.0 * (1 + (0.02 if k % 2 == 0 else -0.02)) for k in range(16)]
@@ -907,7 +819,6 @@ def selftest():
         "pairs 4% apart keep no entropy and a reader calls all 8",
         m_fixed["entropy"] < 0.01 and m_fixed["called"] > 7.99,
     )
-    # 5. a corner that reverses a pair has to show up as corner flips
     swapped = fixed[:]
     swapped[0], swapped[1] = swapped[1], swapped[0]
     m_sw = monte_carlo(
@@ -917,7 +828,6 @@ def selftest():
         "a pair that reverses at one corner is counted as a corner flip",
         abs(m_sw["corner_flip"] - 1.0 / 16.0) < 1e-9,
     )
-    # 6. taps: a row that loses a tap has to read farther from its taps
     rows = [(0, 0, "N", 60 * 460), (0, 2720, "FS", 60 * 460)]
     taps = [(0, 5 * 460), (0, 33 * 460), (2720, 19 * 460), (2720, 47 * 460)]
     far_ok = tap_distance(rows, taps)[0]
@@ -932,12 +842,6 @@ def selftest():
 
 
 def tap_distance(rows, taps, step=460):
-    """(farthest dbu from any site centre of any row to the nearest tap centre
-    in the same row or the row above or below, y of that row).
-
-    The tap step places taps on a checkerboard, so a row's own taps can sit
-    25.76 um apart with the neighbouring rows' taps in the gaps. Measuring
-    only along a row would call that a hole."""
     tapc = [(x + 230, y + 1360) for y, x in taps]
     by_y = {}
     for x, y in tapc:

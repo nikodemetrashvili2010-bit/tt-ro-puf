@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Count the ring oscillators actually present in a hardened netlist.
-
-A ring oscillator is a combinational cycle. Documentation is not evidence that
-one was fabricated: synthesis is free to collapse a chain of inverting stages,
-and an attribute written for a different tool will not stop it. So this reads
-the gate-level netlist that the shuttle hardened and finds the cycles itself.
-
-Used in Phase A to justify target selection before any response is predicted.
-It says nothing about which ring is faster than which; that is A.5 onward.
-
-    python3 ring_census.py NETLIST [NETLIST ...]     # census, human readable
-    python3 ring_census.py --json OUT NETLIST ...    # census, machine readable
-    python3 ring_census.py --selftest                # planted faults
-"""
+"""Count the ring oscillators actually present in a hardened netlist."""
 
 import argparse
 import collections
@@ -25,9 +12,6 @@ import re
 import sys
 import tempfile
 
-# sky130_fd_sc_hd output pins. Everything else on a cell is an input, except
-# the supply pins, which connect every cell to every other cell and would fuse
-# the whole design into one cycle if they were treated as signal.
 OUT_PINS = frozenset({"X", "Y", "Q", "Q_N", "COUT", "COUT_N", "SUM", "HI", "LO"})
 PWR_PINS = frozenset({"VPWR", "VGND", "VPB", "VNB", "KAPWR", "VPWRIN", "LOWHVPWR"})
 # cells whose output does not depend combinationally on their data input
@@ -176,10 +160,6 @@ def run(paths, json_out=None):
     return 0
 
 
-# --------------------------------------------------------------------------
-# selftest
-
-
 def inv(inst, a, y):
     return ("sky130_fd_sc_hd__inv_2 %s (.A(%s), .Y(%s), .VPWR(VPWR), "
             ".VGND(VGND), .VPB(VPWR), .VNB(VGND));\n" % (inst, a, y))
@@ -227,8 +207,6 @@ def selftest():
     two = census(ring("r0") + ring("r1"))
     check("two independent rings are two, not one", two["rings"] == 2)
 
-    # the fault that would silently merge every ring on the die into one:
-    # treating the shared supply pins as signal
     check("shared supplies do not fuse the two rings",
           two["rings"] == 2 and all(s["cells"] == 8 for s in two["shapes"]))
 
@@ -237,8 +215,6 @@ def selftest():
     check("a loop closed through a flop is not counted",
           census(seq_loop)["rings"] == 0)
 
-    # and the same loop with the flop replaced by a buffer must be counted, so
-    # the check above cannot pass by the parser simply failing
     comb_loop = inv("g0", "s_q_n", "s_q") + inv("g0i", "s_q", "s_q_n")
     check("the same loop without the flop is counted",
           census(comb_loop)["rings"] == 1)

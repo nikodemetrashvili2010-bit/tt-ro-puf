@@ -1,36 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Check the flop-level ring-stop sweep from gen_flop_sweep.py.
-
-For every enable-fall phase this reads the toggle-flop output q and reports two
-things. First, whether q settles to a clean logic level in the tail after the
-ring has stopped: a metastable plateau near mid-rail would show up as samples
-sitting in the forbidden band well after the last clock. Second, the number of
-counted toggles, so we can see how much the captured count moves across phases.
-
-The design claim under test: a short boundary pulse costs at most one count and
-never a corrupt or hung result, because the ring is stopped and the measurement
-core waits for the counter to settle before latching. That is PASS here when every
-phase settles to a rail and the toggle count varies by at most one edge.
-
-Usage: python3 analyze_flop_sweep.py /tmp/flopsweep [--tail-ns 2.0]
-"""
+"""Check the flop-level ring-stop sweep from gen_flop_sweep.py."""
 
 import argparse
 import glob
 import os
 import sys
 
-# Set with --vdd so the rail and forbidden-band checks match the corner supply.
 VDD = 1.8
 TH = VDD / 2.0
-LO = 0.2 * VDD          # forbidden band low edge
-HI = 0.8 * VDD          # forbidden band high edge
+LO = 0.2 * VDD
+HI = 0.8 * VDD
 
 
 def set_vdd(v):
-    """Rescale the logic thresholds for a non-nominal supply."""
     global VDD, TH, LO, HI
     VDD, TH, LO, HI = v, v / 2.0, 0.2 * v, 0.8 * v
 
@@ -51,7 +35,6 @@ def load(path):
 
 
 def count_toggles(t, v, t0=1.5e-9):
-    """Number of q threshold crossings after reset release (one per clocked edge)."""
     n, above = 0, None
     for ti, vi in zip(t, v):
         if ti < t0:
@@ -67,7 +50,6 @@ def count_toggles(t, v, t0=1.5e-9):
 
 
 def tail_state(t, v, tail_ns):
-    """Return (fraction of tail samples in the forbidden band, final level, distance to nearest rail)."""
     t_end = t[-1]
     start = t_end - tail_ns * 1e-9
     tail = [vi for ti, vi in zip(t, v) if ti >= start]
@@ -94,17 +76,6 @@ def main(argv=None):
         print("error: no flop_*.raw.txt in %s" % args.sweep_dir, file=sys.stderr)
         return 2
 
-    # How many phases were supposed to be here. gen_flop_sweep.py writes one
-    # deck per phase into this directory, so the deck count is the expected N
-    # and it does not depend on this script knowing the grid.
-    #
-    # This exists because on 2026-09-17 two decks were killed mid-run by a
-    # batch timeout and this script analysed the 36 results that did exist,
-    # found every one settled, and printed PASS without mentioning a number.
-    # A sweep analyser that does not state its own N can pass on a subset
-    # forever, and a subset of a phase sweep is exactly where a swallowed edge
-    # hides: the two missing phases were in the middle of the grid, which is
-    # the narrow end. Same family as B07 reading an empty gate list.
     decks = [d for d in glob.glob(os.path.join(args.sweep_dir, "flop_*.spice"))
              if not os.path.basename(d).startswith("portable_")]
     expected = len(decks)
@@ -139,11 +110,6 @@ def main(argv=None):
         print("FAIL: no usable phases")
         return 1
 
-    # The sweep deliberately spans slightly more than one ring period, and the
-    # period shrinks at the fast corner, so the total count spread is not the
-    # right test: crossing a whole period legitimately adds one more edge. What
-    # must hold is that stepping the enable fall later never adds two edges at
-    # once and never loses one. That is the claim the counter depends on.
     steps = [b - a for a, b in zip(counts, counts[1:])]
     bad = [(i, d) for i, d in enumerate(steps) if d < 0 or d > 1]
     print("counted toggles across phases: min %d, max %d, spread %d"

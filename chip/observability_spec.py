@@ -1,48 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""E.2's observability additions, as a spec a script can check, not as RTL.
-
-`src/` is not touched here. The build has been proven unchanged at the
-geometry-record level since 7 August and every edit there costs a full
-re-verify, which is what G.3 is for. So this day produces the specification
-and the acceptance tests, and the RTL happens inside the Arm C build with
-one re-verify covering both.
-
-What E.2 asks for: a selectable measurement window with at least two
-lengths, a sticky counter-overflow indication, a measurement-active
-indication if it earns its pin beside `done`, a protocol and build version
-the collector can read, and explicit tests proving reset, overflow, byte
-readout and every mode.
-
-What this script settles, and how:
-
-- **The pin map.** Free pins are not assumed free. Every pin the spec calls
-  free has to be absent from the gate-level netlist of the current build, and
-  every pin it calls occupied has to be present. `info.yaml`'s pinout is
-  checked against both.
-
-- **The window lengths.** These are the interesting part and the corner data
-  moves them. A window is only safe if the counter cannot wrap at any corner,
-  and the counter is 16 bits. The three corner decks in
-  `dualarm/build_current` give Arm A's frequency span from slow to fast, and
-  the safe window follows from the fastest ring rather than from the nominal
-  one. A window chosen at nominal wraps at the fast corner, silently, and a
-  wrapped count looks exactly like a slow oscillator. That is the failure
-  E.3's note calls out and it is cheaper to design out than to detect.
-
-- **One window that always overflows.** The sticky flag cannot be tested on
-  silicon without a mode that sets it, so one mode is chosen to overflow at
-  every corner rather than at some of them.
-
-- **The acceptance table.** Generated, not written by hand, so that every
-  mode is covered by construction rather than by somebody remembering.
-
-Usage:
-    python3 observability_spec.py --selftest
-    python3 observability_spec.py
-    python3 observability_spec.py --json /tmp/obs.json --csv /tmp/tests.csv
-"""
+"""E.2's observability additions as a spec a script can check, not RTL."""
 
 import argparse
 import collections
@@ -59,25 +18,19 @@ BUILD = os.path.join(ROOT, "dualarm", "build_current")
 DESIGN = "tt_um_nikodemetrashvili20_ro_puf"
 COUNTER_BITS = 16
 COUNTER_MAX = (1 << COUNTER_BITS) - 1
-CLOCK_HZ = 50000000                      # info.yaml clock_hz
+CLOCK_HZ = 50000000
 
-# The corner decks. Names are the ones gen_dualarm_decks.py writes.
 CORNER_FILES = {"ss": "dualarm_par_ss_out.txt",
                 "tt": "dualarm_par_out.txt",
                 "ff": "dualarm_par_ff_out.txt"}
 
 FREQ_RE = re.compile(r"^f(\d+)\s*=\s*([0-9.eE+-]+)", re.M)
 
-PROTOCOL_VERSION = 2      # 1 is the unversioned readout the current build has
-BUILD_ID = 0x1A           # set by hand per tapeout, recorded in the writeup
+PROTOCOL_VERSION = 2
+BUILD_ID = 0x1A
 
 
-# The map. Pins already in use come from info.yaml and are listed so the
-# script can check them rather than to restate them. `ui[7]` is spent by the
-# third arm's select bit, which E.1b settled, so everything E.2 adds has to
-# come out of uio[1:7].
 PIN_MAP = [
-    # (port, bit, direction, owner, name)
     ("ui", 0, "in", "existing", "start"),
     ("ui", 1, "in", "existing", "arm select bit 0"),
     ("ui", 2, "in", "existing", "ro_idx[0]"),
@@ -96,13 +49,9 @@ PIN_MAP = [
     ("uio", 7, "in", "spare", "reserved"),
 ]
 
-# Pins that must be unconnected in the current build. Anything the spec
-# claims for E.2 or for Arm C has to be genuinely free today.
 CLAIMED = tuple((p, b) for p, b, _d, owner, _n in PIN_MAP
                 if owner in ("armc", "e2", "spare"))
 
-
-# ------------------------------------------------------------------ helpers
 
 class Results(object):
     def __init__(self):
@@ -122,18 +71,10 @@ def read_corner(text):
 
 
 def counts_for(freq_hz, window_cycles, clock_hz=CLOCK_HZ):
-    """Edges counted in one window, before the counter is applied.
-
-    The counter increments on ring edges while the window is open, and the
-    window is `window_cycles` periods of the reference clock. Nothing here
-    models the half-cycle start and stop uncertainty; the acceptance tests
-    are written as ratios and bounds for that reason.
-    """
     return freq_hz * window_cycles / float(clock_hz)
 
 
 def counter_reading(raw):
-    """What the 16-bit ripple counter shows, and whether it wrapped."""
     n = int(raw)
     return n & COUNTER_MAX, n > COUNTER_MAX
 
@@ -149,18 +90,6 @@ INST_RE = re.compile(
 
 
 def busy_pins(text):
-    """Which package pins carry a real signal in this build.
-
-    A pin is not free just because its name is missing from the netlist, and
-    it is not busy just because its name is present. `uio_out[7:1]` are all
-    there, every one of them driven by a `conb_1` tie cell holding it at zero,
-    which is what an unused output looks like after synthesis. `ui_in[7]` is
-    the opposite case: the source ties it into an unused reduction, the
-    optimiser deletes that, and the name is gone entirely.
-
-    So an output is busy when the net driving it comes from something other
-    than a tie cell, and an input is busy when it reaches some instance.
-    """
     tied = set()
     for body in TIE_RE.findall(text):
         for net in CONN_RE.findall(body):
@@ -170,10 +99,6 @@ def busy_pins(text):
         for net in CONN_RE.findall(body):
             connected.add(net.strip())
     busy = set()
-    # An output can be busy two ways. Usually there is an `assign` from a
-    # named net, and the net tells you whether real logic or a tie cell is
-    # behind it. But a cell can also drive the port directly, which is what
-    # `.X(uio_out[0])` is, and no assign exists for that bit at all.
     for port, bit, net in ASSIGN_RE.findall(text):
         if port == "uio_oe":
             continue
@@ -190,15 +115,7 @@ def busy_pins(text):
     return busy
 
 
-# ------------------------------------------------------------ window choice
-
 def choose_windows(fmin, fmax, clock_hz=CLOCK_HZ, bits=COUNTER_BITS):
-    """Three safe windows and one that always overflows, all powers of two.
-
-    Safe means the count cannot reach the counter's limit at the fastest
-    corner. Always-overflowing means it passes the limit even at the slowest,
-    so the sticky flag is provable on any die rather than only on a fast one.
-    """
     limit = (1 << bits) - 1
     safe_max = int(math.floor(limit * clock_hz / float(fmax)))
     over_min = int(math.ceil(limit * clock_hz / float(fmin)))
@@ -208,15 +125,10 @@ def choose_windows(fmin, fmax, clock_hz=CLOCK_HZ, bits=COUNTER_BITS):
     overflow = 1
     while overflow <= over_min:
         overflow *= 2
-    # 1:2:8 rather than 1:2:4. The widest safe window is the one with the
-    # best quantisation and it should be as long as it can be; the shortest
-    # is there so a linearity test has a lever arm worth measuring.
     safe = [top_safe // 8, top_safe // 4, top_safe]
     return {"safe": safe, "overflow": overflow,
             "safe_max_cycles": safe_max, "overflow_min_cycles": over_min}
 
-
-# --------------------------------------------------------------- the checks
 
 def run_checks(pinmap, busy_pins, yaml_pins, corners, windows, tests):
     res = Results()
@@ -269,7 +181,6 @@ def run_checks(pinmap, busy_pins, yaml_pins, corners, windows, tests):
     res.add("O06", "uio_oe follows from the directions the map declares",
             oe == 0x31, "0x%02X" % oe)
 
-    # ---- windows
     safe = windows["safe"]
     ok_order = safe == sorted(safe) and len(set(safe)) == 3
     powers = all(w and (w & (w - 1)) == 0
@@ -297,14 +208,12 @@ def run_checks(pinmap, busy_pins, yaml_pins, corners, windows, tests):
     res.add("O10", "the safe windows are exact power-of-two multiples",
             ratios == [2.0, 8.0], "ratios %s" % ratios)
 
-    # ---- version
     word = (PROTOCOL_VERSION << 8) | BUILD_ID
     res.add("O11", "the version bytes round-trip through the readout",
             (word >> 8) == PROTOCOL_VERSION and (word & 0xFF) == BUILD_ID
             and PROTOCOL_VERSION <= 0xFF and BUILD_ID <= 0xFF,
             "protocol %d, build 0x%02X" % (PROTOCOL_VERSION, BUILD_ID))
 
-    # ---- the acceptance table
     kinds = set(t["kind"] for t in tests)
     want_kinds = {"reset", "mode", "linearity", "overflow", "readout",
                   "version", "state"}
@@ -317,16 +226,7 @@ def run_checks(pinmap, busy_pins, yaml_pins, corners, windows, tests):
     return res
 
 
-# ------------------------------------------------------- acceptance vectors
-
 def build_tests(windows, corners):
-    """Every acceptance test E.2 owes, generated from the spec.
-
-    Absolute counts are deliberately absent from the expectations except
-    where overflow is the point. A count depends on the die and the corner;
-    a ratio between two windows on the same die does not, and that is what
-    makes linearity the useful test.
-    """
     safe = windows["safe"]
     allw = safe + [windows["overflow"]]
     sel = dict((w, i) for i, w in enumerate(allw))
@@ -399,8 +299,6 @@ def build_tests(windows, corners):
     return t
 
 
-# ------------------------------------------------------------------ selftest
-
 FIX_CORNERS = {
     "ss": "\n".join("f%d = %.6e" % (i, 3.0e8 + i * 1e6) for i in range(16)),
     "tt": "\n".join("f%d = %.6e" % (i, 5.5e8 + i * 1e6) for i in range(16)),
@@ -441,8 +339,6 @@ def selftest():
         print("  clean fixture passes all %d checks" % len(res.rows))
 
     def dup_pin():
-        # Appended, not substituted. Overwriting an entry would also leave a
-        # pin uncovered, and that is O02's fault, not this one.
         return {"pinmap": list(PIN_MAP)
                 + [("uio", 1, "in", "e2", "a second job for uio[1]")]}
 
@@ -471,9 +367,6 @@ def selftest():
                             "overflow_min_cycles": 11000}}
 
     def unsafe_window():
-        # Every safe window doubled, so the ratios still read 1:2:8 and only
-        # the widest one crosses the wrap line. Stretching the top window
-        # alone would break the ratio check as well.
         w = choose_windows(3.0e8, 8.15e8)
         w["safe"] = [x * 2 for x in w["safe"]]
         return {"windows": w}
@@ -525,8 +418,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # O11 guards two constants in this file, so no input can reach it. The
-    # fault comes from the constants themselves.
     global PROTOCOL_VERSION
     keep = PROTOCOL_VERSION
     PROTOCOL_VERSION = 0x1FF
@@ -538,7 +429,6 @@ def selftest():
         print("  FAIL  O11  tripped %s" % (", ".join(r3.failed()) or "nothing"))
         ok = False
 
-    # The window chooser, against hand arithmetic that does not use it.
     limit = COUNTER_MAX
     for fmin, fmax in ((3.0e8, 8.0e8), (2.7e8, 8.9e8), (1.0e8, 2.0e8)):
         w = choose_windows(fmin, fmax)
@@ -546,17 +436,9 @@ def selftest():
         assert top * fmax / CLOCK_HZ <= limit, (fmin, fmax, top)
         assert top * 2 * fmax / CLOCK_HZ > limit, (fmin, fmax, top)
         assert w["overflow"] * fmin / CLOCK_HZ > limit, (fmin, fmax)
-        # The chooser takes the smallest power of two past the threshold, so
-        # halving it must land on or below the threshold. Comparing the half
-        # against the count instead would fail at a power-of-two boundary,
-        # where the threshold itself was rounded up.
         assert w["overflow"] // 2 <= w["overflow_min_cycles"], (fmin, fmax)
     print("  ok    choose_windows is tight at both ends on three spans")
 
-    # busy_pins is the subtle one and the fixtures above hand it a ready-made
-    # answer, so it gets its own case: an output held by a tie cell, an
-    # output a cell drives straight, an output assigned from real logic, an
-    # input something reads, and an input nothing reads.
     probe = """
  sky130_fd_sc_hd__conb_1 tie0 (.LO(netz));
  sky130_fd_sc_hd__buf_1 b0 (.A(ui_in[2]), .X(uio_out[0]));
@@ -577,18 +459,9 @@ def selftest():
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------------- main
-
 YAML_PIN_RE = re.compile(r"^\s{2}(ui|uo|uio)\[(\d)\]:\s*\"(.*)\"\s*$", re.M)
 
 
-# O05 asks which pins were free when E.2 claimed them, which is a question
-# about the two-arm design and stops being answerable off the live file the
-# moment G.3 step 3 fills those pins in. The frozen copy chip/
-# archive_baseline.py took in step 1 is the two-arm info.yaml, so read that
-# where it exists. Widening O05 to accept a named pin would have been
-# loosening a check to let an edit through, which is the thing freezing is
-# for.
 FROZEN_INFO = os.path.join(ROOT, "dualarm", "build_2arm_frozen",
                            "dualarm_info.yaml")
 

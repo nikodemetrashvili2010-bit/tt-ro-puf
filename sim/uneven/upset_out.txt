@@ -1,0 +1,57 @@
+clean run: counts [1580, 1454, 1293, 1729], window 256 clocks each, one enable at most: True
+register bits 141, runs 564
+
+the reading that was hit, by when:
+  idle    right 141  wrong   0  no done   0
+  run     right  96  wrong  30  no done  15
+  settle  right 119  wrong  16  no done   6
+  held    right 122  wrong  19  no done   0
+the next reading, no reset: {'right': 564}
+overflow flag left set after the next reading: 6 runs, bits ['overflow', 'wrapped']
+after a reset (reading, flag): {('right', 0): 564}
+most ring enables high at once in any run: 1
+longest window in a hit reading: 320 clocks (asked for 256)
+no done in time, then left alone for 70000 clocks:
+  reset_sync[0]  run     window closed after 100 clocks, no done
+  reset_sync[0]  settle  window closed after 256 clocks, no done
+  reset_sync[1]  run     window closed after 100 clocks, no done
+  reset_sync[1]  settle  window closed after 256 clocks, no done
+  ui_meta[0]     run     window closed after 357 clocks, done came late
+  ui_meta[0]     settle  window closed after 512 clocks, done came late
+  ui_sync[0]     run     window closed after 356 clocks, done came late
+  ui_sync[0]     settle  window closed after 512 clocks, done came late
+  en_window      settle  ring still running
+  wtimer[6]      run     window closed after 320 clocks, done came late
+  wtimer[8]      run     window closed after 65536 clocks, done came late
+  wtimer[9]      run     window closed after 65280 clocks, done came late
+  wtimer[10]     run     window closed after 64768 clocks, done came late
+  wtimer[11]     run     window closed after 63744 clocks, done came late
+  wtimer[12]     run     window closed after 61696 clocks, done came late
+  wtimer[13]     run     window closed after 57600 clocks, done came late
+  wtimer[14]     run     window closed after 49408 clocks, done came late
+  wtimer[15]     run     window closed after 33024 clocks, done came late
+  state[0]       run     ring still running
+  state[1]       run     window closed after 100 clocks, no done
+  state[1]       settle  window closed after 512 clocks, done came late
+
+by register, runs where the hit reading was not right:
+  reset_sync        6 of   8
+  ui_meta           3 of  44
+  ui_sync           3 of  44
+  start_sync_d      0 of   4
+  en_window         2 of   4
+  wtimer           16 of  64
+  active_sel        6 of  24
+  state             3 of   8
+  settle_timer      0 of  12
+  stable_samples    0 of   8
+  count_latched    15 of  64
+  cnt_meta          0 of  68
+  cnt_sync          0 of  68
+  cnt_sync_prev     0 of  68
+  done              2 of   4
+  overflow          0 of   4
+  wrapped           0 of   4
+  ripple           30 of  64
+
+a new start always reads right, a reset always clears

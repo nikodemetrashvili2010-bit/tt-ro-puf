@@ -1,45 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Hardware item 5: what a resistive supply does to a ring, in both arms.
-
-Item 5 is the confound that had only ever been argued. Arm B carries its own
-decap, filler and met4 power straps, while Arm A sits in the ordinary cell fabric on
-met1 rails, so the two arms do not see the same supply impedance. The supply
-pushing figure is 105.9 percent per volt, measured on 2026-07-29, so ten
-millivolts of difference between the arms is a whole percent of frequency. That
-is large next to Arm A's 5.84 percent dispersion, so an argument was never
-going to settle it.
-
-Guessing one resistance would not settle it either. The real PDN path
-resistance is not known here to better than a factor of a few, and a result
-resting on that estimate is only as good as the estimate. So this sweeps the
-series resistance across four decades, from essentially ideal to a kilohm, and
-measures three things at each point: the average current the ring draws, the
-average supply that actually arrives at the cells, and the frequency. The
-conclusion then holds with the geometry wrong by a factor of ten in either
-direction, which it might be.
-
-Both arms are built by the generators that already produce the results this
-project quotes, so the rings here are not new models. Arm A comes from
-gen_rc_decks with its distributed SPEF network, which is item 7's treatment. Arm
-B comes from gen_instance_decks' own macro builder, which is item 8's reference
-ring. The only thing this file adds is the resistor, the two extra measurements
-and, for Arm A, a textual patch of exactly three lines that refuses to write
-anything if any one of them is not found exactly once. A deck that quietly kept
-an ideal supply would report a flat sweep and look like a pass.
-
-One caveat kept in the open. The current is averaged over a hundred nanoseconds,
-which is about 55 ring periods, so the window is not a whole number of periods
-and the average carries roughly two percent of the ripple. That is far finer than
-the factor of ten this is trying to bracket.
-
-Run (WSL, PDK_ROOT and PDK set):
-    python3 gen_supply_decks.py --output-dir /tmp/supply
-    cd /tmp/supply
-    for f in supply_*.spice; do python3 ../../run_ngspice.py $f --log ${f%.spice}_out.txt; done
-"""
+"""Hardware item 5, what a resistive supply does to a ring."""
 import argparse
 import os
 import sys
@@ -52,23 +14,14 @@ from pdk_paths import atomic_write_text, sky130_spice_paths, spice_path  # noqa:
 import gen_rc_decks as rc      # noqa: E402  Arm A, distributed RC, item 7
 import gen_instance_decks as gi  # noqa: E402  Arm B macro ring, item 8
 
-# four decades, so the answer does not depend on my PDN arithmetic being right
 OHMS = (0.000001, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
 TSTOP_NS = 140
 AVG_FROM_NS, AVG_TO_NS = 40, 140
 
 
 def probe_lines(v, probe):
-    """The two measurements this file exists to add, plus the frequency."""
     return ["meas tran tp TRIG v(%s) VAL=%g RISE=5 TARG v(%s) VAL=%g RISE=25"
             % (probe, v / 2.0, probe, v / 2.0),
-            # Two versions of this file failed to measure the current and I
-            # blamed the spelling both times. The spelling was not the problem.
-            # A deck carrying a .save line keeps only the vectors that line
-            # names, and neither save line named a current, so vdd#branch was
-            # never in the plot for any spelling to find. i(Vdd) is on both save
-            # lines below now, which is what creates vdd#branch, and one
-            # spelling is enough once the vector exists.
             "meas tran idd AVG vdd#branch FROM=%dn TO=%dn" % (AVG_FROM_NS, AVG_TO_NS),
             "meas tran vlocal AVG v(VPWR) FROM=%dn TO=%dn" % (AVG_FROM_NS, AVG_TO_NS),
             "let f = 20 / tp",
@@ -76,7 +29,6 @@ def probe_lines(v, probe):
 
 
 def replace_once(text, old, new, what):
-    """Substitute, and refuse if the target is not there exactly once."""
     n = text.count(old)
     if n != 1:
         raise SystemExit("expected %s exactly once in the deck, found %d: %r"
@@ -85,7 +37,6 @@ def replace_once(text, old, new, what):
 
 
 def arm_a(ro, corner_name, ohms):
-    """Take gen_rc_decks' validated Arm A deck and put a resistor in its supply."""
     cn = rc.CORNERS[corner_name]
     text, stats = rc.build(ro, rc.DEFAULT_SPEF, cn, lumped=False)
     v = cn["supply"]
@@ -109,7 +60,6 @@ _MACRO_CACHE = {}
 
 
 def macro_inputs():
-    """Pin order and macro capacitances, read once. The cell SPICE is large."""
     if not _MACRO_CACHE:
         lib, cells = sky130_spice_paths()
         _MACRO_CACHE["lib"] = lib
@@ -124,7 +74,6 @@ def macro_inputs():
 
 
 def arm_b(corner_name, ohms):
-    """Arm B's reference macro ring, built by gen_instance_decks' own builder."""
     cn = rc.CORNERS[corner_name]
     v = cn["supply"]
     c = macro_inputs()

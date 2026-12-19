@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Summarize RO-PUF measurements without mixing chips, conditions, or runs.
-
-Input CSVs come from measure_puf.py: a ``# META {json}`` header line plus
-rows of run_id, chip_id, condition, round, order, arm, idx, count, overflow,
-count_first and t_ms (``overflow`` and ``count_first`` are optional; older
-runs lack them), and since measure_puf/7 clk_hz and t_rp_c. A row whose
-clk_hz is not the run's own clock, or whose round comes after the main ones,
-belongs to the clock sweep and is kept out of every statistic except the
-pulling check. Arm is 0 (A, auto-placed), 1 (B, matched macro) or 2 (C,
-hand-placed). The physical die is
-the experimental unit, so across-chip statistics are bootstrapped over chips
-rather than over the dependent set of chip pairs. Response bits use pairings
-that are fixed before the data is seen. All outputs are descriptive; they do
-not by themselves establish entropy, reliability, or a security claim.
-"""
+"""Summarize RO-PUF measurements without mixing chips, conditions or runs."""
 
 import argparse
 import csv
@@ -29,12 +15,9 @@ from itertools import combinations
 NRO = 16
 ARMS = ((0, "Arm A (auto)"), (1, "Arm B (matched)"),
         (2, "Arm C (hand-placed)"))
-# Predeclared logical adjacent pairs. Same index mapping in both arms, so this
-# is a clean architectural comparison. A geometry-based pairing can be supplied
-# with --positions (also fixed before seeing frequencies).
 LOGICAL_PAIRS = tuple((i, i + 1) for i in range(0, NRO, 2))
 BOOTSTRAP = 2000
-LOW_MARGIN_SIGMA = 3.0  # pair margin below this multiple of repeat noise = fragile
+LOW_MARGIN_SIGMA = 3.0
 
 
 def mean(xs):
@@ -58,19 +41,6 @@ def mad(xs):
 
 
 def parse_meta(lines, path="<input>"):
-    """The one META line in a run file, or None if the file carries none.
-
-    This used to answer a malformed header and a missing header with the same
-    None, so a run whose metadata failed to parse was indistinguishable from an
-    older run that never had any, and its clock, supply and temperature were
-    dropped in silence. Metadata is optional; metadata that is present and
-    broken is a fault and says so now.
-
-    It also took the first META line and ignored the rest. Concatenating two run
-    files is the obvious thing for a volunteer to do when asked for their data,
-    and it produced one file that silently reported only the first run's
-    conditions while carrying both runs' counts.
-    """
     metas = [l for l in lines if l.startswith("# META ")]
     if not metas:
         return None
@@ -93,19 +63,6 @@ def parse_meta(lines, path="<input>"):
 
 
 def csv_body(lines, path="<input>"):
-    """The CSV part of a run file, its header line and the rows under it.
-
-    The SDK on the board prints log lines of its own to the same console
-    before the script writes anything, so a file straight off a board has
-    lines above the header that are neither comments nor rows. This used to
-    take the first line not starting with # as the header, which on such a
-    file is one of the SDK's, and every column then came out missing. The
-    header is found by what it says now. A file with no such line falls
-    through to the old reading and fails on its columns, as before.
-
-    A run that stopped prints "# ERROR:" and the reason, and whatever rows
-    it wrote are a run cut short, so that file is refused here.
-    """
     for l in lines:
         if l.startswith("# ERROR:"):
             raise ValueError("%s: the run stopped: %s"
@@ -134,9 +91,6 @@ def load_files(paths):
         meta = parse_meta(lines, path)
         setting = None
         measured = {}
-        # The clock the main rounds were counted at, and the first round of
-        # the clock sweep. A sweep row is told by either: its own clock, or,
-        # for a sweep clock that happens to equal the main one, its round.
         main_clk = None
         sweep_from = None
         if meta:
@@ -180,8 +134,6 @@ def load_files(paths):
                 raise ValueError("%s:%d: %s" % (path, n, exc)) from exc
             if arm not in (0, 1, 2) or not 0 <= idx < NRO:
                 raise ValueError("%s:%d: arm/idx out of range" % (path, n))
-            # Reject a run_id seen in a different file: re-submitting the same
-            # run would inflate the sample with duplicate observations.
             if run_id in seen_runs and seen_runs[run_id] != (path, digest):
                 raise ValueError(
                     "duplicate run_id %s in %s and %s" % (run_id, seen_runs[run_id][0], path))
@@ -195,27 +147,16 @@ def load_files(paths):
             g["sources"].add(path)
             g["runs"].add(run_id)
             g["settings"].add(setting)
-            # This was g["measured"].update(measured), which keeps whichever
-            # file happened to be read last and leaves no trace that the others
-            # disagreed. Two runs on one die at one nominal condition can easily
-            # report different measured temperatures, and that difference is
-            # data, not noise to be resolved by argument order. Keep every value
-            # seen and let the report say when they do not agree.
             for k, v in measured.items():
                 g["measured"].setdefault(k, set()).add(v)
             g["main_clk"][run_id] = main_clk
             g["window"][run_id] = setting[1] if setting else None
-            # The clock sweep is for the pulling check only. Its rows were
-            # read after a reset at other clocks, so they stay out of every
-            # count below, the first start included.
             if ((clk is not None and main_clk and clk != main_clk)
                     or (sweep_from is not None and rnd >= sweep_from)):
                 g["sweep"].setdefault(run_id, {}).setdefault(
                     clk or main_clk, {}).setdefault((arm, idx), []).append(
                         (count, ovf))
                 continue
-            # Rows arrive in acquisition order, so the previous row of the
-            # same run is the selection this row's first start switched from.
             slot = 16 * arm + idx
             prev = last_slot.get(run_id)
             last_slot[run_id] = slot
@@ -237,8 +178,6 @@ def load_files(paths):
 
 
 def osc_means(g, arm):
-    # Per-run means first, then average the runs, so one long run cannot
-    # outweigh a short one for the same chip/condition.
     per_run = {}
     for (run_id, rnd), rc in g["by_round"].items():
         for (a, idx), c in rc.items():
@@ -253,8 +192,6 @@ def osc_means(g, arm):
 
 
 def centered(vec):
-    # Remove the chip-wide speed offset: (f - mean) / mean. The scientific
-    # object is the spatial pattern, not how fast the whole chip is.
     m = mean(vec)
     return [(x - m) / m for x in vec]
 
@@ -287,54 +224,21 @@ def hamming_pct(a, b):
     return 100.0 * sum(x != y for x, y in zip(a, b)) / len(a)
 
 
-# Tolerances for measured values, applied when both runs recorded them.
-CLK_TOL = 0.001     # 0.1% relative on measured reference clock
-VDD_TOL = 0.02      # volts
-TEMP_TOL = 3.0      # degrees C
+CLK_TOL = 0.001
+VDD_TOL = 0.02
+TEMP_TOL = 3.0
 
-# --- silent wrap of the 16-bit counter -----------------------------------
-#
-# count = f_osc * window / f_clk, and the counter is 16 bit with no overflow
-# flag. Past 65535 it wraps and returns a small number, which is exactly what a
-# slow oscillator returns. Nothing downstream can tell them apart, and the
-# existing near-ceiling warning cannot help: it fires on counts approaching
-# 65535, and a wrapped count has already gone past and come back.
-#
-# So the check has to happen on the acquisition settings, before the data
-# exists. Given f_clk and the window, the fastest oscillator this run could
-# report without wrapping is 65536 * f_clk / window. If that ceiling sits below
-# what the design can plausibly run at, the run is unsafe and no amount of later
-# analysis recovers it.
-#
-# 911.1 MHz is the fastest oscillator on the chip in the ff corner simulation,
-# Arm C ring 10 on the release build: the figure docs/info.md quotes and
-# sim/verify_datasheet.py pins. Until 23 September this was 888.3, the two-arm
-# baseline's fastest Arm A ring. The margin is for silicon coming back faster
-# than the model, which is the direction that causes this failure. At the
-# 50 MHz and 2048 cycles the firmware uses the ceiling is 1600 MHz and there
-# is no risk; at 20 MHz it is 640 MHz and every fast-corner reading wraps into
-# a believable number.
 FASTEST_SIM_MHZ = 911.1
 WRAP_SPEED_MARGIN = 1.5
 
 
 def wrap_ceiling_mhz(clk_hz, window):
-    """Fastest oscillator this acquisition setting can report without wrapping."""
     if not clk_hz or not window:
         return None
     return 65536.0 * float(clk_hz) / float(window) / 1e6
 
 
 def wrap_risk(clk_hz, window):
-    """('wrap' | 'thin' | 'ok' | 'unknown', ceiling_mhz, headroom).
-
-    Two levels, because they mean different things and a single flag would
-    either cry wolf or miss the real case. Below 1.0x the simulated fast corner
-    already wraps, the 28.5 MHz floor docs/info.md quotes at 2048 cycles.
-    Between 1.0x and 1.5x nothing wraps in simulation but there is little room
-    for silicon coming back faster than the model, and faster is the direction
-    that breaks this.
-    """
     ceiling = wrap_ceiling_mhz(clk_hz, window)
     if ceiling is None:
         return "unknown", None, None
@@ -357,16 +261,6 @@ def settings_ok(entries):
         meas.append(e[1].get("measured", {}))
     if len(set(ss)) != 1:
         return False
-    # Requested settings match; now compare measured values where present.
-    # A shared label like room_1v8 is not experimental control by itself.
-    #
-    # Each entry now holds a set of values per key rather than one value, so
-    # this flattens them. That is deliberately stricter than what it replaced.
-    # Before, several files for one chip and condition were collapsed with
-    # dict.update and only the last survived, so two runs of one die at 22 C and
-    # 31 C compared as though both had happened at 31 C. Disagreement inside a
-    # group is the same problem as disagreement between groups and is now
-    # counted the same way.
     def spread_bad(key, tol, relative=False):
         vals = []
         for m in meas:
@@ -388,13 +282,6 @@ def settings_ok(entries):
 
 
 def bit_reliability(g, arm, pairs):
-    """Enrollment/evaluation bit-error rate and a margin-based fragile count.
-
-    The reference bit for each pair is enrolled from the first half of the
-    rounds only; the error rate is evaluated on the held-out second half.
-    Deciding the reference from the same rounds it is scored on would
-    understate the error. A pair is fragile when its mean separation is
-    below LOW_MARGIN_SIGMA times its own repeat noise."""
     keys = sorted(g["by_round"])
     if len(keys) < 4:
         return None, None, 0
@@ -428,9 +315,6 @@ def bit_reliability(g, arm, pairs):
 
 
 def shared_position_ratio(vectors):
-    """Descriptive variance split: how much of the total across-chip variance is
-    the shared per-position pattern versus chip-by-position residual. A larger
-    ratio means a more repeatable layout pattern. Not a formal mixed model."""
     if len(vectors) < 2:
         return None
     n = len(vectors[0])
@@ -443,8 +327,6 @@ def shared_position_ratio(vectors):
 
 
 def boot_ci(values, chips, stat, reps=BOOTSTRAP):
-    """Bootstrap a statistic by resampling whole chips (the experimental unit),
-    not chip pairs. values maps a chip to its vector."""
     rng = random.Random(20260723)
     keys = list(chips)
     if len(keys) < 2:
@@ -470,12 +352,6 @@ def mean_pairwise_corr(vectors):
 
 
 def loco_scores(vectors):
-    """Leave-one-chip-out template correlation, one score per chip.
-
-    For each chip, build the mean centered pattern of the other chips and
-    correlate the held-out chip's centered pattern against it. This gives a
-    per-chip repeatability score and avoids treating dependent chip pairs as
-    a large sample."""
     if len(vectors) < 3:
         return None
     cvs = {k: centered(v) for k, v in vectors.items()}
@@ -490,10 +366,6 @@ def loco_scores(vectors):
 
 
 def paired_delta_ci(scores_a, scores_b, reps=BOOTSTRAP):
-    """Bootstrap the mean Arm A - Arm B LOCO-score difference over chips.
-
-    Scores are per-chip numbers, so the resample unit is the chip and the
-    statistic is a plain mean of paired differences."""
     common = sorted(set(scores_a) & set(scores_b))
     if len(common) < 3:
         return None
@@ -510,8 +382,6 @@ def paired_delta_ci(scores_a, scores_b, reps=BOOTSTRAP):
 
 
 def load_positions(path):
-    """Geometry-based pairing fixed before frequencies are seen: greedily pair
-    each oscillator with its nearest unused neighbour by (x, y)."""
     pos = {}
     with open(path, encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
@@ -584,24 +454,6 @@ def print_summaries(groups):
                 print("  %s: mean is zero" % name)
 
 
-# --- a selection pin that never reaches the chip ---------------------------
-#
-# The firmware picks a ring with six pins, ui[1] and ui[7] for the arm and
-# ui[2] to ui[5] for the index (docs/info.md). If one of them never arrives,
-# the chip holds that bit at one level whatever the firmware drives, and any
-# two selections that differ only in it measure the same ring. The counts
-# still look like counts. The Tang Nano's first run on 19 October lost index
-# bit 0 that way, and all this script showed was bit error rates of 0.29 to
-# 0.45 with no reason given (docs/phaseG_fpga_bench.md).
-#
-# Two different rings can read alike by chance, so one pair proves nothing. A
-# pin is named when three quarters of its pairs or more read alike, out of
-# eight pairs at least. A pair reads alike when its two means sit within
-# SAME_RING_SE standard errors of each other, so two selections whose counts
-# never move are alike only if they are equal. Two things this cannot see:
-# two wires swapped with each other, where every selection still reads a ring
-# of its own under another number, and a wire that comes and goes inside one
-# run.
 SEL_PINS = (("ui[1]", "arm bit 0", 1, 0), ("ui[7]", "arm bit 1", 2, 0),
             ("ui[2]", "index bit 0", 0, 1), ("ui[3]", "index bit 1", 0, 2),
             ("ui[4]", "index bit 2", 0, 4), ("ui[5]", "index bit 3", 0, 8))
@@ -612,7 +464,6 @@ LOST_PIN_MIN_PAIRS = 8
 
 
 def run_selections(g):
-    """run_id -> {(arm, idx): [counts]}, so each run is judged on its own."""
     out = {}
     for (run_id, _), rc in g["by_round"].items():
         for key, c in rc.items():
@@ -621,8 +472,6 @@ def run_selections(g):
 
 
 def read_alike(a, b):
-    """Whether two selections' counts look like one ring, or None when either
-    has too few repeats to say."""
     if min(len(a), len(b)) < SAME_RING_MIN_REPEATS:
         return None
     ma, mb = mean(a), mean(b)
@@ -632,12 +481,6 @@ def read_alike(a, b):
 
 
 def pin_pairs(sel):
-    """(pin, what, pairs that read alike, pairs compared) for each of the six.
-
-    A pin's pairs are the selections that differ in its bit alone, each taken
-    once from the side where the bit is 0, and only where both sides were
-    measured. There is no arm 3, so an arm pin has 16 pairs and an index pin
-    24."""
     out = []
     for pin, what, arm_bit, idx_bit in SEL_PINS:
         alike = compared = 0
@@ -657,8 +500,6 @@ def pin_pairs(sel):
 
 
 def lost_pins(sel):
-    """The pins whose pairs read alike often enough to say the pin never got
-    to the chip."""
     return [p for p in pin_pairs(sel)
             if p[3] >= LOST_PIN_MIN_PAIRS and p[2] >= LOST_PIN_SHARE * p[3]]
 
@@ -692,22 +533,12 @@ def print_selection_pins(groups):
 
 
 def load_hazard(path):
-    """Transitions a -> b (slot = 16 * arm + idx) the census marks counted."""
     with open(path, encoding="utf-8", newline="") as fh:
         return {(int(r["a"]), int(r["b"])) for r in csv.DictReader(fh)
                 if int(r["counted"])}
 
 
 def print_first_start(groups, hazard=None):
-    """First start minus second, where the firmware recorded both.
-
-    The first run after the selection changes can carry one extra count
-    from the selector switching as the counter's reset lets go
-    (docs/phaseG_hazard.md); a second run of the same selection cannot.
-    One difference also carries the one-count boundary jitter, so the
-    mean is the measurement. Given a census of the changes a timed run
-    of the extracted layout predicts to count, those are split out.
-    """
     rows = [(k, g["first_start"]) for k, g in sorted(groups.items())
             if g["first_start"]]
     if not rows:
@@ -829,8 +660,6 @@ def print_across_conditions(groups, pairings):
                     entries.append((cond, g, vec))
             if len(entries) < 2:
                 continue
-            # Same compatibility gate as the across-chip path: comparing count
-            # magnitude across incompatible acquisition settings is meaningless.
             if not settings_ok(entries):
                 print("  %s %s: incompatible acquisition settings across conditions"
                       % (chip, name))
@@ -842,25 +671,10 @@ def print_across_conditions(groups, pairings):
                       % (chip, name, mean(cs), len(cs)))
 
 
-# --- drift inside a run (exploratory, not preregistered) -------------------
-#
-# Every ring on the die moves about 1.06% for 10 mV of supply and +35 ppm a
-# degree at 1.8 V, and they all move together. The randomized order spreads
-# that over the rings, but each reading still carries whatever supply and
-# temperature were doing at its moment, and the two rings of a bit are read
-# at different moments. Since the rings move together, the readings around
-# one show how far everything stood off just then: each reading's offset
-# from its own ring's median, and the median of those over DRIFT_NEIGHBOURS
-# readings either side, the reading itself left out. A ring's median is
-# itself taken at drifting moments, a few hundred ppm off on a steep drift,
-# so it is taken again from the corrected copy and the offsets with it,
-# DRIFT_PASSES times in all. Dividing the result out of a copy says how much
-# of the repeat noise and of the bit errors was drift. Every other section
-# uses the counts as read; this one only measures.
 DRIFT_NEIGHBOURS = 24
 DRIFT_PASSES = 3
 DRIFT_MIN_ROUNDS = 4
-TICKS_PERIOD = 1 << 30   # MicroPython's ticks_ms wraps here on 32-bit boards
+TICKS_PERIOD = 1 << 30
 
 
 def ring_name(arm, idx):
@@ -868,15 +682,11 @@ def ring_name(arm, idx):
 
 
 def percentile(xs, q):
-    """Nearest rank, q from 0 to 1."""
     s = sorted(xs)
     return s[min(len(s) - 1, max(0, int(round(q * (len(s) - 1)))))]
 
 
 def common_mode(series):
-    """The common offset at each reading of one run, as a fraction.
-
-    series is [(arm, idx, count)] in acquisition order."""
     d = [0.0] * len(series)
     for _ in range(DRIFT_PASSES):
         per = {}
@@ -894,8 +704,6 @@ def common_mode(series):
 
 
 def run_view(series, scale=None):
-    """One run as bit_reliability reads a group, each reading divided by
-    1 + scale[j] when scale is given."""
     by_round, raw = {}, {}
     for j, (rnd, arm, idx, c, _) in enumerate(series):
         v = c / (1.0 + scale[j]) if scale else float(c)
@@ -905,7 +713,6 @@ def run_view(series, scale=None):
 
 
 def repeat_ppm(raw):
-    """Median over rings of each ring's repeat SD, in ppm of its mean."""
     out = [1e6 * population_sd(v) / mean(v) for v in raw.values()
            if len(v) > 1 and mean(v)]
     return median(out) if out else None
@@ -953,37 +760,8 @@ def print_drift(groups, pairings):
                           % (label, "; ".join(parts)))
 
 
-# --- a ring pulled onto the clock (exploratory, not preregistered) ---------
-#
-# The 50 MHz clock runs beside eleven of the routed rings and over six Arm B
-# macros, and the window timer's two low bits, a 25 and a 12.5 MHz square
-# wave while a ring runs, beside C12 (docs/phaseG_physical_review.md,
-# sim/spice/gono/clock_neighbours.py). A ring close enough to a multiple of
-# one of those can lock on and run at exactly that multiple, and then it
-# reads a whole number of windows, or of half or quarter windows, at every
-# repeat, whatever its own frequency. SPICE with them toggling beside four
-# rings puts that pull at up to a few hundred ppm on C11, whose coupling sits
-# on one node (sim/spice/gono/inject.py, docs/phaseG_clock_pull.md), and the
-# Arm B macros were not simulated, so this is looked for in the data, two ways
-# to start. A median count within ON_MULTIPLE of a multiple of a quarter
-# window, which a free ring also gives about 3 times in 512, so that is a flag
-# for a look and not a verdict. And with the clock sweep (measure_puf.py,
-# CLK_SWEEP_HZ), a ring whose frequency at another clock disagrees with its
-# frequency at the main one, once the shift all the rings share is taken
-# out: a free ring has one frequency whatever clock counts it. That uses the
-# mean count, not the median. One count is 43 ppm at the fastest ring, and
-# only the jitter between repeats resolves less, by averaging.
-#
-# The supply moves a ring about 1060 ppm a millivolt, so a lock range of a
-# hundred ppm or so is a tenth of a millivolt wide. A ring the supply
-# carries in and out of it would sit on the multiple for some readings and
-# not others, and its median would not show it. So there is a third look:
-# a pile-up of readings within ON_MULTIPLE of a step multiple, PILE_RATIO
-# times or more what the ring's own spread puts there, and at least
-# PILE_MIN of them. Only for a ring whose readings spread over PILE_SPREAD
-# counts or more; one that hardly moves is the median's to judge.
 ON_MULTIPLE = 1
-ON_MULTIPLE_STEPS = (1, 2, 4)   # the window, a half and a quarter of it
+ON_MULTIPLE_STEPS = (1, 2, 4)
 PILE_MIN = 4
 PILE_RATIO = 3.0
 PILE_SPREAD = 2.0
@@ -993,8 +771,6 @@ PULL_MIN_RINGS = 8
 
 
 def on_multiple(counts, window):
-    """(n, step) when the median count sits within ON_MULTIPLE of n steps,
-    step the window or a half or a quarter of it, the coarsest that fits."""
     if not counts or not window:
         return None
     m = median(counts)
@@ -1007,9 +783,6 @@ def on_multiple(counts, window):
 
 
 def pile_up(counts, window):
-    """(n, step, k, expected) when k readings sit within ON_MULTIPLE of n
-    steps, the multiple of a quarter window nearest the median, and the
-    ring's spread, taken as normal, puts only `expected` there."""
     if len(counts) < 2 * PILE_MIN or not window:
         return None
     m = median(counts)
@@ -1036,12 +809,6 @@ def pile_up(counts, window):
 
 
 def sweep_offsets(main, other, main_clk, clk):
-    """(offsets, shared, spread) in ppm, or None with too few rings.
-
-    main and other map a ring to its counts at main_clk and at clk. The
-    offset is a ring's frequency at clk over its frequency at main_clk,
-    against the median of that over all rings, which is the shift they
-    share; spread is 1.4826 times the MAD of the offsets."""
     ratio = {}
     for k in sorted(set(main) & set(other)):
         if len(main[k]) < 2 or len(other[k]) < 2:

@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent consistency check of the dual-arm result (re-derives it from raw logs). Fresh code, raw
-inputs only: the dual-arm SPEF, the two ngspice logs, and the ORIGINAL
-build's gono_results.csv (for the cross-build regression check).
-"""
+"""Re-derive the dual-arm result from the raw logs with fresh code."""
 import argparse, re, os, csv, math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +28,6 @@ def check(name, cond, detail=""):
     ok, fail = ok + cond, fail + (not cond)
     print(f"[{tag}] {name}" + (f"  ({detail})" if detail else ""))
 
-# fresh SPEF parse
 txt = open(args.spef).read()
 nmap = dict(re.findall(r'^\*(\d+)\s+(\S+)\s*$', txt, re.M))
 caps = {nmap[i].replace("\\", ""): float(c)
@@ -46,7 +41,6 @@ check("zero macro-internal (u_rob*) nets in top SPEF",
       not any("u_rob" in n for n in caps),
       "the flow cannot see inside the 16 identical copies")
 
-# logs: recompute from trig/targ
 def read(path):
     t = open(path).read()
     tp = {int(m.group(1)): (float(m.group(2)), float(m.group(3)))
@@ -78,14 +72,12 @@ f = [fpar[i]/1e6 for i in range(16)]
 mean = sum(f)/16; mn, mx = min(f), max(f); ptp = mx - mn
 armb = read_named(args.macro, "f_b") / 1e6
 
-# correlation freq vs cap inside THIS build
 mc = sum(ring)/16
 sxy = sum((c-mc)*(v-mean) for c, v in zip(ring, f))
 sxx = sum((c-mc)**2 for c in ring); syy = sum((v-mean)**2 for v in f)
 r = sxy / math.sqrt(sxx*syy)
 check("dual-arm Arm A: freq tracks ring cap, r < -0.98", r < -0.98, f"r={r:.4f}")
 
-# cross-build check: ORIGINAL build's regression predicts THIS build's mean
 rows = list(csv.DictReader(open(args.csv)))
 cA = [float(x["ring_cap_fF"]) for x in rows]; fA = [float(x["freq_MHz"]) for x in rows]
 n = len(cA); sx, sy = sum(cA), sum(fA)
@@ -97,14 +89,6 @@ check("original build's cap regression predicts dual-arm mean within 0.5%",
 pred_ptp = -slope*(max(ring)-min(ring))
 check("cap-spread predicts p-p spread within 10%",
       abs(pred_ptp-ptp)/ptp < 0.10, f"predicted {pred_ptp:.1f} MHz, simulated {ptp:.1f}")
-# The matched Arm B macro should run faster than a routing-loaded Arm A ring,
-# because Arm A carries the auto-routed ring-net capacitance. This was first
-# asserted against the Arm A maximum, but a lightly loaded Arm A ring can tie the
-# macro to within the lumped-C model's resolution (~0.2%), and the macro also
-# carries its own clkdlybuf boundary load (the Arm A/B boundary asymmetry noted in
-# docs/hardware_todo.md item 3). The defensible claim is that the macro beats the
-# typical Arm A ring, so the test is against the mean; the fastest single ring is
-# printed for context, not asserted against.
 check("macro-log Arm B nominal prediction is above the Arm A mean (matched macro faster than the typical routed ring)",
       armb > mean, f"Arm B {armb:.2f}, Arm A mean {mean:.2f}, Arm A max {mx:.2f}")
 

@@ -3,65 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The per-pair sign predictions, written down before any die is read.
 
-The preregistration ends on a promise it cannot keep by itself. Its
-analysis_freeze says the per-pair sign predictions from the public design
-database are archived and hashed before any die is read. The frozen file
-fixed how a prediction is judged, the first amendment which arm and which
-test carry the claim, the second which pairs are scored. None of the
-three ever wrote a prediction down. Each one is implied by four tables the
-second amendment records by hash, and that is a long way from a file
-someone outside the project can hold a die against.
-
-This writes the file, chip/PREDICTIONS.json. All twenty-four pairs, the
-separation each table gives them, whether each is scored as frozen and as
-amended, and for the scored ones the sign the die is expected to show. It
-reads only the tables chip/PREREG_AMENDMENT_2.json names, at the paths and
-columns it names, and it stops if one of them no longer hashes to what the
-amendment recorded. An archive built from a table nobody amended against
-would look exactly like this one and mean nothing.
-
-The second sentence of that analysis_freeze was not kept, and the archive
-says so in its own field instead of leaving it to this docstring. Arm A's
-eight SPEF signs went public in docs/phaseG_g3_extract.md on 19 September
-and in README.md the next day, beside Arm C's. A git commit is history a
-force push can rewrite, so it is not the archive the preregistration
-meant. C04 holds the strings already published to the tables, so the two
-cannot part from here on.
-
-Checks, each with a planted fault in --selftest that trips it and nothing
-else:
-
-  C01  the tables are the ones the second amendment recorded, byte for byte
-  C02  the pairs scored as amended, worked from those tables here, are the
-       amendment's own lists, arm by arm
-  C03  the pairs over the line in the SPEF's table alone are the
-       amendment's scored_as_frozen lists
-  C04  the SPEF signs of Arms A and C are the strings README.md published
-  C05  every prediction in the archive on disk is the sign both tables give,
-       and no abstention carries one
-
-C04 counts what its patterns matched before it says anything about them. A
-README that lost the sentence would otherwise pass for one that agrees.
-
-The archive is gated on its own hash as well, the way the preregistration
-is: --freeze-check compares chip/PREDICTIONS.json with FROZEN_SHA256 below
-and looks for the same hash in the write-up. The gate also diffs a fresh
-rendering against the file on disk, so it cannot drift from its tables, and
-chip/hash_stability.py holds every hash the archive records, which is what
-stops a table changing under it.
-
-What it does not do. It does not move the archive off GitHub. That deposit,
-a release with Zenodo's copy and DOI, is a step for me to take by hand with
-my own accounts, and docs/phaseG_predictions_archive.md says how. It does
-not predict anything new either. Every number in the archive is one of the
-second amendment's, carried to the sign.
-
-Usage:
-    python3 archive_predictions.py --selftest
-    python3 archive_predictions.py
-    python3 archive_predictions.py --json /tmp/predictions.json
-    python3 archive_predictions.py --freeze-check
-"""
+See docs/phaseG_predictions_archive.md."""
 
 import argparse
 import csv
@@ -81,9 +23,6 @@ AMENDMENT2_REL = "chip/PREREG_AMENDMENT_2.json"
 TOLERANCES_REL = "extraction/TOLERANCES.json"
 README_REL = "README.md"
 
-# Recorded by hash in the archive, read for nothing else. The preregistration
-# and both amendments are what the predictions answer to; the three layout
-# files are run 83's, the build Tiny Tapeout holds for SKY 26d.
 RECORDED = ("chip/PREREGISTRATION.json",
             "chip/PREREG_AMENDMENT.json",
             "chip/PREREG_AMENDMENT_2.json")
@@ -95,8 +34,6 @@ ARMS = ("A", "B", "C")
 N_RING = 16
 N_PAIR = N_RING // 2
 
-# Where README.md states each arm's eight signs on the release build. Each
-# pattern has to match exactly once. Arm B's signs were never published.
 PUBLISHED = {
     "A": r"`[01]{8}` on the baseline, `([01]{8})` on the release build",
     "C": r"Its bits, `([01]{8})`, come out the same",
@@ -104,17 +41,12 @@ PUBLISHED = {
 
 WRITTEN = "2026-10-26"
 
-# SHA-256 of chip/PREDICTIONS.json as written on 2026-10-26. Also in
-# docs/phaseG_predictions_archive.md.
 FROZEN_SHA256 = \
     "8a7bf09522d1539eaa768340042a9d2ccbe72538b5b4a1b56338623b7bc3af23"
 RECORDED_IN = ("docs/phaseG_predictions_archive.md",)
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, the rule chip/release_manifest.py
-    states in full: LF for text, the raw bytes when git would leave the
-    file alone (a NUL early on, or a carriage return on its own)."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -135,8 +67,6 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# --------------------------------------------------------------- reading
-
 def load_json(root, rel):
     with open(os.path.join(root, rel), "r", encoding="utf-8") as fh:
         return json.load(fh)
@@ -147,12 +77,6 @@ def pair_name(j):
 
 
 def ring_mhz(root, rel, column, arm):
-    """One arm's sixteen frequencies in MHz, ring 0 first.
-
-    Three shapes of table, told apart by what they hold rather than by
-    their names: ngspice's own f_kNN lines for Arm B's instance decks, a
-    ring column like A00 in magic's table, a plain ro column in the RC
-    tables. Anything short of sixteen rings once each stops the run."""
     with open(os.path.join(root, rel), "r", encoding="utf-8") as fh:
         text = fh.read()
     got = []
@@ -176,23 +100,18 @@ def ring_mhz(root, rel, column, arm):
 
 
 def pair_seps(freqs):
-    """f_a minus f_b for each adjacent pair, as a percent of the mean of
-    the same table's sixteen, the convention the second amendment states."""
     mean = sum(freqs) / float(len(freqs))
     return [100.0 * (freqs[2 * j] - freqs[2 * j + 1]) / mean
             for j in range(N_PAIR)]
 
 
 def sign_bit(x):
-    """1 when the lower ring is faster. A pair the table calls exactly
-    level has no sign, and the archive must not invent one."""
     if x == 0:
         raise ValueError("a pair with no separation at all")
     return 1 if x > 0 else 0
 
 
 def tables(root, am2):
-    """The four tables, read where the amendment says they are."""
     t = am2["tables"]
     first = {}
     for arm in ARMS:
@@ -210,7 +129,6 @@ def tables(root, am2):
 
 
 def table_files(am2):
-    """Every file the amendment records a hash for, with that hash."""
     t = am2["tables"]
     out = [(t["line"]["path"], t["line"]["sha256"])]
     for arm in ARMS:
@@ -219,12 +137,7 @@ def table_files(am2):
     return out
 
 
-# ---------------------------------------------------------------- the rule
-
 def classify(spef, magic, line):
-    """One arm, both rules. As frozen a pair is scored when the SPEF's
-    separation clears the line. As amended it has to clear it in magic's
-    table too, with the same sign, and that sign is the prediction."""
     s1, s2 = pair_seps(spef), pair_seps(magic)
     rows = []
     for j in range(N_PAIR):
@@ -245,8 +158,6 @@ def sd(xs):
     m = sum(xs) / float(len(xs))
     return (sum((x - m) ** 2 for x in xs) / (len(xs) - 1)) ** 0.5
 
-
-# --------------------------------------------------------------- archive
 
 COMMENT = [
     "The per-pair sign predictions for SKY 26d, written before any die",
@@ -300,7 +211,6 @@ WENT_PUBLIC = [
 
 
 def build(root):
-    """The archive as a dict, in the order it is written."""
     am2 = load_json(root, AMENDMENT2_REL)
     first, second, line = tables(root, am2)
     source = {}
@@ -358,10 +268,7 @@ def render(obj):
     return json.dumps(obj, indent=2, ensure_ascii=True) + "\n"
 
 
-# ---------------------------------------------------------------- checks
-
 def published_strings(root):
-    """arm -> list of every match its pattern found in README.md."""
     with open(os.path.join(root, README_REL), "r", encoding="utf-8") as fh:
         text = re.sub(r"\s+", " ", fh.read())
     return dict((arm, re.findall(pat, text))
@@ -382,7 +289,6 @@ def run_checks(root):
     res.add("C01", "the tables are the ones the second amendment recorded",
             not stale, ", ".join(stale) or "%d files" % len(table_files(am2)))
     if stale:
-        # Nothing below means anything on tables the amendment never saw.
         return res
 
     first, second, line = tables(root, am2)
@@ -504,12 +410,7 @@ def freeze_check(root=ROOT, want=None):
     return 0 if ok else 1
 
 
-# -------------------------------------------------------------- selftest
-
 def make_fixture(tmp):
-    """A small tree holding copies of the real inputs. The three layout
-    files are stood in for by short text, since the archive only hashes
-    them and the selftest has no business reading a GDS."""
     am2 = load_json(ROOT, AMENDMENT2_REL)
     rels = [rel for rel, _ in table_files(am2)]
     rels += list(RECORDED) + [README_REL]
@@ -544,8 +445,6 @@ def edit(root, rel, old, new):
 
 
 def set_ring(root, rel, ring, column, value):
-    """Rewrite one ring's frequency in a csv table, through the csv
-    module so the other rows keep their bytes."""
     path = os.path.join(root, rel)
     with open(path, "r", encoding="utf-8", newline="") as fh:
         rows = list(csv.reader(fh))
@@ -563,8 +462,6 @@ def set_ring(root, rel, ring, column, value):
 
 
 def rehash(root, rel):
-    """What a careless edit would do next: put the table's new hash into
-    the amendment, so C01 passes and the next check has to catch it."""
     am2 = load_json(root, AMENDMENT2_REL)
     old = [h for r, h in table_files(am2) if r == rel][0]
     edit(root, AMENDMENT2_REL, old, sha256_file(os.path.join(root, rel)))
@@ -629,7 +526,6 @@ FAULTS = (
 
 
 def quiet(fn, *args):
-    """Run fn with its printing thrown away, return what it returns."""
     saved = sys.stdout
     sys.stdout = open(os.devnull, "w")
     try:
@@ -695,8 +591,6 @@ def selftest():
     print("self-test %s" % ("passed" if ok else "FAILED"))
     return 0 if ok else 1
 
-
-# ------------------------------------------------------------------ main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

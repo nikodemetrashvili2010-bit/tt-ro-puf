@@ -1,47 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Is the layout this build made the one that was analysed.
-
-Every prediction in this project was read off one layout, run 83's, archived
-in dualarm/build_armc. The chip Tiny Tapeout makes is whatever GDS the last
-green build produced when the project is submitted, and every push builds
-again. Nothing before 23 September checked that the two are the same layout.
-Run 83 and every build since use the same action tag, the same LibreLane
-(3.0.14) and the same pinned OpenROAD, and only info.yaml's wording has
-changed in what the build reads, so they should be; this says whether they
-are.
-
-Four files are compared. The GDS after zeroing the two dates in every BGNLIB
-and BGNSTR record, which are the time the file was written and differ on
-every run. The DEF byte for byte, and if it differs, how many components
-moved and how many nets were routed differently. The netlist byte for byte.
-The SPEF with its *DATE line dropped. Line endings are normalised first.
-
-The first run in CI, run 88 on 24 September, found the DEF, netlist and SPEF
-identical to run 83's and the GDS not. A GDS whose bytes differ can still be
-the same layout written out in another order, so when the bytes differ the
-GDS is compared again structure by structure, with the shapes inside each
-structure compared as a set. The same set everywhere is the same layout,
-and is reported as identical with the reason. Anything else names the
-structures that differ.
-
-Magic gives the hard macro's own copies of the standard cells a prefix that
-is random per hardening run (AD_ on run 83, RS_ on run 89, in front of each
-sky130_fd_sc_hd__ name). It is a name and not a layout, so the structure
-compare learns that prefix from each file and normalises it away, both in the
-structure names and in the references the macro makes to them, before it
-compares anything. Run 89's warning was only that prefix. With it handled the
-compare runs under --strict, and the gds job does.
-
-  python3 sim/release_identity.py --run-dir runs/wokwi \
-      --against dualarm/build_armc --annotate [--strict]
-  python3 sim/release_identity.py --selftest
-
-Without --strict a difference is a warning annotation and the exit is 0; a
-file that cannot be found is always an error, because a comparison that
-found nothing to compare has not passed.
-"""
+"""Is the layout this build made the one that was analysed."""
 
 import argparse
 import glob
@@ -78,8 +38,6 @@ def text(blob):
 
 
 def def_sections(t):
-    """{section: {record name: record text}} for COMPONENTS, NETS and
-    SPECIALNETS, plus everything else as one string."""
     secs, rest = {}, t
     for sec in ("COMPONENTS", "SPECIALNETS", "NETS"):
         m = re.search(r"^%s \d+ ;\n(.*?)^END %s" % (sec, sec), rest,
@@ -172,12 +130,7 @@ ELEMENTS = {0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x15, 0x2D}  # BOUNDARY to BOX
 
 
 def gds_contents(blob):
-    """{structure name: its elements sorted}, from a normalised stream.
-
-    Each element is the bytes of its records from the opening one to ENDEL.
-    Sorting them, and keying the structures by name, throws away the order a
-    writer put things out in and nothing else. The header records go in
-    under an empty name, so a change of units is still a difference."""
+    """{structure name: its elements sorted}, from a normalised stream."""
     out, head, elems, cur, name = {}, [], [], None, None
     i = 0
     while i + 4 <= len(blob):
@@ -207,11 +160,6 @@ MACRO_CANON = b"MACRO_"
 
 
 def macro_prefix(blob):
-    """Magic's per-run prefix on the hard macro's own cells, learned from a
-    normalised stream (AD_ on run 83, RS_ on run 89). It is the one non-empty
-    token sitting in front of sky130_fd_sc_hd__ on a structure name. Returns
-    b'' unless exactly one such token is found, so an unexpected set of names
-    is never quietly normalised away."""
     pres = set()
     i = 0
     while i + 4 <= len(blob):
@@ -228,12 +176,6 @@ def macro_prefix(blob):
 
 
 def canon_macro_prefix(blob, prefix):
-    """Swap Magic's per-run prefix for a fixed token wherever it names one of
-    the macro's cells: in the structure definitions (STRNAME) and in the
-    references the macro makes to them (SNAME). Record lengths are recomputed
-    and the name repadded to an even length. Nothing else is touched, so text
-    labels and the un-prefixed library cells are left alone, and the token
-    keeps its own distance from those library cells rather than colliding."""
     if not prefix:
         return blob
     out = bytearray()
@@ -259,12 +201,7 @@ def canon_macro_prefix(blob, prefix):
 
 
 def compare_gds(new, old):
-    """(same layout, detail) for two normalised streams whose bytes differ.
-
-    Magic's per-run prefix on the hard macro's cells is learned from each
-    stream and normalised away first, in both the structure names and the
-    macro's references to them, so it reads as a name and not a layout change.
-    """
+    """(same layout, detail) for two normalised streams whose bytes differ."""
     pa, pb = macro_prefix(new), macro_prefix(old)
     sa = gds_contents(canon_macro_prefix(new, pa))
     sb = gds_contents(canon_macro_prefix(old, pb))
@@ -333,8 +270,6 @@ def gds_fixture(date, x):
 
 
 def gds_library(date, structs):
-    """A stream holding the named structures in the order given, each with
-    one BOUNDARY per x in its list."""
     def rec(rt, dt, data=b""):
         return struct.pack(">HBB", 4 + len(data), rt, dt) + data
     d = struct.pack(">12H", *date)
@@ -354,11 +289,6 @@ def gds_library(date, structs):
 
 
 def gds_macro_fixture(date, prefix, macro_inv_x=10, lib_inv_x=30):
-    """A stream shaped like the real build: a top cell that references the
-    hard macro and a library inv, the macro that references its own prefixed
-    copy of that inv, and the two inv structures. `prefix` is Magic's per-run
-    token on the macro's private copy (a str, e.g. 'AD_'). The library inv
-    carries no prefix, so it must stay distinct from the macro's copy."""
     def rec(rt, dt, data=b""):
         return struct.pack(">HBB", 4 + len(data), rt, dt) + data
 
@@ -479,8 +409,6 @@ def selftest():
         print("selftest nothing built          %s" % ("ok" if missing
                                                     else "WRONG"))
         ok = ok and missing
-    # The same layout written out in another order has to come out the
-    # same, and a moved shape inside a reordered file still has to be named.
     base = gds_normalised(gds_library(
         base_date, [("A", [10, 20]), ("TOP", [30])]))
     for label, structs, want in (
@@ -494,10 +422,6 @@ def selftest():
         print("selftest %-22s %s: %s" % (label, "ok" if good else "WRONG",
                                          detail))
         ok = ok and good
-    # Magic's per-run prefix on the hard macro's cells (AD_ on run 83, RS_ on
-    # run 89) is a name, not a layout: a build that differs only by it has to
-    # read as the same layout, and a real move inside those cells still has to
-    # show.
     arch = gds_normalised(gds_macro_fixture(base_date, "AD_"))
     for label, other, want_same, must in (
             ("macro prefix differs", gds_macro_fixture(other_date, "RS_"),
@@ -511,10 +435,6 @@ def selftest():
         print("selftest %-22s %s: %s" % (label, "ok" if good else "WRONG",
                                          detail))
         ok = ok and good
-    # With the prefix normalised, a change to the top-level library inv is the
-    # only difference: the macro's private copy must not be renamed onto the
-    # library cell (which would hide a change) and must not read as added or
-    # removed.
     other = gds_normalised(gds_macro_fixture(other_date, "RS_", lib_inv_x=31))
     same, detail = compare_gds(other, arch)
     good = (not same) and "only in" not in detail and "MACRO_" not in detail \

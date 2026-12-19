@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Per-node loads of every ring, from a flat magic extraction, by stage.
-
-Stage k is the deck node nk of sim/spice/gono/gen_rc_decks.py's lumped
-decks: n0 the NAND's output, nk inverter k's output, n30 the last
-inverter's output back into the NAND, and the tap buffer on n15. magic
-names each loop net after one of its pins, so the name gives the stage:
-u_nand/Y 0, u_nand/B 30, u_buf/A 15, g_inv[k]/A k-1, g_inv[k]/Y k, with
-k counted from 1 (Arm C's own indices start at 0 and are shifted).
-
-Loads are as in ring_loads.py: every capacitor on the net, fill counted
-grounded and floating. Writes JSON {ring: {"grounded": [31], "floating":
-[31]}} in fF.
-
-Usage: python3 node_caps.py NAME.spice OUT.json
-"""
+"""Per-node loads of every ring, from a flat magic extraction, by stage."""
 import json
 import re
 import sys
@@ -36,8 +22,6 @@ def stage(node):
         return 15
     m = INV.search(node)
     if m:
-        # Arm A and the macro number their inverters 1 to 30, Arm C 0 to
-        # 29 (ro_armc.v); in both, n[k] is the k-th stage's output
         k = int(m.group(1)) + (1 if ".u_roc." in node else 0)
         return k - 1 if m.group(2) == "A" else k
     raise ValueError(node)

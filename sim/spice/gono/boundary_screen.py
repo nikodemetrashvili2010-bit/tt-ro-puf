@@ -1,97 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The ring-stop boundary through all 48 selector paths, at ff, tt and ss.
-
-Until 26 October the boundary had been swept through one path of the
-release build's 48, B13, the slowest rise, on grids down to 0.2 ps at ff
-and 5 ps at tt and ss. The other 47 carried every edge in the steady
-sweep and had never had a ring stopped in front of them. That was the last
-item on the selector, and OPEN_ITEMS.md category E is the same gap on the
-two-arm build.
-
-What makes a screen of the other 47 cheap is in the decks themselves. The
-first eighty lines of every one of the 48 selector decks are the same
-bytes: the same macro ring, the same enable source, the same tap. Only the
-chain after the tap changes. So at a given enable phase every deck hands
-its chain nearly the same last pulse, and the question for each path is
-which of those pulses it passes on.
-
-Nearly, not exactly. The chain's first cell loads the tap, and the solver
-picks its steps around a different circuit in every deck, so the same
-phase gives a slightly wider or narrower pulse from path to path: 3.9 ps
-apart across the 48 at the 32 ps phase, 1.4 ps at most at the others.
-S06 measures that instead of assuming it away.
-
-The screen holds four phases and moves the path. They are B13's own: the
-enable falls at 30.080, 30.090, 30.100 and 30.110 ns, where the last high
-at the tap is 32, 54, 68 and 82 ps. The 5 ps sweep through B13 puts its
-step between 75 and 82, and the 1 ps one between 75 and 77, so B13 passes
-only the fourth. Its two phases at 30.100 and 30.110 are also rows of the
-archived 5 ps sweep, which makes it the control: S05 wants those rows back
-field for field.
-
-For each path this reports which of the four pulses reached the flop, so
-where its step sits against B13's, the narrowest high that arrived at
-sel_ro, and whether every phase left the flop on a rail with the count
-moving by one edge at most. A path that passes all four has its step
-below 32 ps and one that passes none has it above 82. Neither is a
-failure; both are said.
-
-Checks:
-  S01  every path has its four phases, each with a steady delay measured
-       (five at tt, six at ss)
-  S02  every phase leaves the flop on a rail
-  S03  no two adjacent phases differ by more than one edge
-  S04  a pulse that reaches the flop is never followed by a wider one
-       that does not, and the count never steps down
-  S05  B13's phases at 30.100 and 30.110 ns are the archived 5 ps rows
-       (at tt and ss, B13's and B00's shared phases, listed below)
-  S06  the last pulse at the tap agrees across the paths at each phase,
-       within 5 ps, which is the shared-ring argument checked on the data.
-       5 is a third of the 14 ps between the screened widths at ff, and
-       less than that at tt and ss, where the widths are further apart
-
-What it cannot do. Four phases on a 10 ps grid say where a step is to
-within a pulse width or two, and nothing about the pulse that sits exactly
-on it. B13's own grids showed the narrowest pulse at sel_ro shrinking with
-every finer grid, so that number belongs to the grid. The screen is the
-cheap pass that says whether any path deserves the fine treatment B13 got.
-It was ff only until 29 October.
-
-tt and ss, 29 October. The same screen at the other two corners. The
-phases come off B13's own grids there, five at tt and six at ss:
-
-    tt  enable falls 30.120 to 30.180 ns, 15 ps apart
-    ss  enable falls 33.125 to 33.275 ns, 30 ps apart
-
-There is not much room below either list. 30.115 at tt and 33.115 at ss
-stop the ring before it rises again, and the last pulse is then its
-previous full one, 842 and 1654 ps wide. So at tt the first phase is the
-narrowest pulse a 5 ps grid can give, and at ss it is within 10 ps of
-it. At the top both lists reach the first pulse B00 keeps, and B00 had
-the widest step of the 48 at ff.
-
-Two paths are held to their archives there, B13 and B00, since both have
-5 ps sweeps at tt and ss. At tt both share three phases with theirs, B13
-losing one and keeping two, B00 losing two and keeping one. At ss B13
-shares two, one each side of its step, and B00 one, the first it keeps.
---corner picks the supply, the phase count and the rows S05 wants.
-
-Run:
-    python3 boundary_screen.py bnd3/screen_ff \\
-        --control boundary_validation_B13_3arm_5ps.csv \\
-        --csv boundary_screen_ff.csv
-    python3 boundary_screen.py bnd3/screen_tt --corner tt \\
-        --control B13=boundary_validation_B13_3arm_tt_5ps.csv \\
-        --control B00=boundary_validation_B00_3arm_tt_5ps.csv \\
-        --csv boundary_screen_tt.csv
-    python3 boundary_screen.py bnd3/screen_ss --corner ss \\
-        --control B13=boundary_validation_B13_3arm_ss_5ps.csv \\
-        --control B00=boundary_validation_B00_3arm_ss_5ps.csv \\
-        --csv boundary_screen_ss.csv
-    python3 boundary_screen.py --selftest
-"""
+"""The ring-stop boundary through all 48 selector paths, at ff, tt and ss."""
 
 import argparse
 import csv
@@ -117,9 +27,6 @@ CONTROL_TAG = "B13"
 CONTROL_FALLS = ("30.100", "30.110")
 TAG_RE = re.compile(r"^[ABC]\d\d$")
 
-# Per corner: the supply, phases per path, how far apart the paths' pulses
-# at the tap may be, and the rows of the archived 5 ps sweeps each control
-# path is held to. ff is what it was on 26 October.
 CORNERS = {
     "ff": dict(vdd=VDD, phases=N_PHASE, tap_tol=TAP_TOL_PS,
                controls={CONTROL_TAG: CONTROL_FALLS}),
@@ -138,7 +45,6 @@ CSV_HEAD = ["osc", "cells", "rise_ps", "fall_ps", "asymmetry_ps",
 
 
 def chain_of(directory):
-    """The chain the generator wrote into the first deck's comment."""
     for path in sorted(glob.glob(os.path.join(directory, "bnd_*.spice"))):
         for line in open(path, encoding="utf-8", errors="replace"):
             m = re.match(r"\*\s*chain:\s*(.+?)\s*$", line)
@@ -192,8 +98,6 @@ def summarise(tag, rows, chain):
 
 
 def analyser_rows(rows):
-    """The archived sweep's csv rows for these phases, written by the
-    analyser's own writer so the comparison is like for like."""
     tmp = tempfile.mkdtemp(prefix="screen_ctl.")
     try:
         out = os.path.join(tmp, "rows.csv")
@@ -209,7 +113,6 @@ def analyser_rows(rows):
 
 
 def run_checks(paths, controls, n_phase=N_PHASE, tap_tol=TAP_TOL_PS):
-    """controls maps a path to (its archived csv, the falls it shares)."""
     res = []
 
     def add(cid, name, ok, detail):
@@ -360,10 +263,6 @@ def report(paths, controls, csv_path=None, corner="ff"):
     return 1 if bad else 0
 
 
-# -------------------------------------------------------------- selftest
-
-# A synthetic ring that rises at 15.56 ns stops at these four falls, so its
-# last high is 32, 54, 68 and 82 ps wide, the widths the real screen uses.
 S_PERIOD = 1.13e-9
 S_FALLS = (15.592e-9, 15.614e-9, 15.628e-9, 15.642e-9)
 S_CONTROL = ("15.628", "15.642")
@@ -386,8 +285,6 @@ def make_path(root, tag, min_width, period=S_PERIOD, hang=None, extra=None,
 
 
 def make_tree(root, **faults):
-    """Three paths, and an archived csv for each of the two that can be
-    controls: B13, as at ff, and C00, standing in for B00 at tt and ss."""
     os.makedirs(root)
     make_path(root, "A00", 40e-12, **faults.get("A00", {}))
     make_path(root, "B13", 75e-12, **faults.get("B13", {}))
@@ -411,7 +308,6 @@ def selftest():
     ok = True
     tmp = tempfile.mkdtemp(prefix="screen_selftest.")
     try:
-        # The last three run with two controls, the way tt and ss do.
         cases = [
             ("a clean screen passes", {}, None, []),
             ("a phase with no waveform", {"A00": {"missing": 1}}, None,

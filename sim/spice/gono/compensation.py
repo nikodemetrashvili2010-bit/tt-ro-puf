@@ -1,40 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Can I predict the layout term and subtract it?
-
-Deterministic ought to mean predictable. If I can work out each ring's share of
-the dispersion ahead of time, the layout term stops being a wall and turns into
-a correction that costs nothing on the die.
-
-The RO-PUF papers already correct systematic variation, and they do it with
-position: die gradients are spatially correlated, so you fit a surface in x and
-y and take it away. That is the baseline to beat. My alternative reads the
-design database instead. Every ring has a total capacitance and a total series
-resistance sitting in the SPEF long before anything is fabricated.
-
-Three data sets, all already in the repo:
-
-  A  first build, 32 rings, one lumped capacitor per net
-  B  shipped build, 16 rings, the same treatment
-  C  shipped build, 16 rings, the full RC network from the item 7 run
-
-C decides it. In A and B the simulator gets a single capacitance per net and
-nothing else varies, so a fit against capacitance there recovers what the deck
-was told and proves very little. I print them anyway, because applying the build
-A fit to build B without refitting is a real test of whether the relationship
-travels between builds.
-
-Anything scored against C is scored leave-one-out. Sixteen points and a
-quadratic surface with six free parameters would otherwise flatter itself badly.
-
-Frequencies are centred, (f - mean) / mean, since a PUF reads the pattern across
-oscillators rather than the absolute value. The floor everything is compared
-against is the 0.062% per-ring mismatch from sim/spice/mc, an estimate rather
-than a measurement.
-
-Run: python3 compensation.py
-"""
+"""Can the layout term be predicted and subtracted?"""
 
 import csv
 import math
@@ -58,16 +25,11 @@ CUR_POS = os.path.join(CUR, "dualarm_positions.csv")
 CUR_PAR = os.path.join(CUR, "dualarm_par_out.txt")
 CUR_SPEF = os.path.join(CUR, "tt_um_nikodemetrashvili20_ro_puf.nom.spef")
 
-NLOOP = 31          # n[0..30] are the loop nets. `out` hangs outside the loop.
-MISMATCH_PCT = 0.062
+NLOOP = 31
+MISMATCH_PCT = 0.345
 
-
-# ---------------------------------------------------------------- inputs
 
 def spef_features(path, nro):
-    """Per ring: loop capacitance in fF, loop resistance in ohms, and the
-    Elmore-like sum of per-net R*C. Uses the loop-net set gen_dualarm_decks.py
-    sums, so the capacitance column reproduces the checked-in CSVs."""
     names, nets = rcd.parse_spef(path)
     num = {v: k for k, v in names.items()}
     out = []
@@ -105,8 +67,6 @@ def read_rc():
             [float(r["rc_MHz"]) for r in rows])
 
 
-# ---------------------------------------------------------------- fitting
-
 def ols(cols, yv, idx=None):
     idx = range(len(yv)) if idx is None else idx
     A = [[1.0] + [c[i] for c in cols] for i in idx]
@@ -138,7 +98,6 @@ def quad(x, y):
 
 
 def loo_rms(cols, c):
-    """Leave-one-out residual RMS, in percent of mean frequency."""
     res = []
     for h in range(len(c)):
         b = ols(cols, c, [i for i in range(len(c)) if i != h])
@@ -151,15 +110,11 @@ def line(label, sd, base):
           % (label, sd, (1 - sd / base) * 100, sd / MISMATCH_PCT))
 
 
-# ---------------------------------------------------------------- report
-
 def main():
     rows_a, ax, ay, af = read_first()
     fa = spef_features(FIRST_SPEF, 32)
     fb = spef_features(CUR_SPEF, 16)
 
-    # If this column does not match the CSVs then I am summing the wrong nets
-    # and everything below is measuring something else.
     for lbl, mine, want in (
             ("A", [f[0] for f in fa], [float(r["ring_cap_fF"]) for r in rows_a]),
             ("B", [f[0] for f in fb],
@@ -176,9 +131,8 @@ def main():
     print("  f = %.2f %+.3f * ring_cap_fF   (MHz, fF)" % (model_a[0], model_a[1]))
 
     print("\nColumns: residual spread, how much of the spread it removed, and")
-    print("the residual as a multiple of the %.3f%% mismatch floor.\n" % MISMATCH_PCT)
+    print("the residual as a multiple of the %.3f%% mismatch scale.\n" % MISMATCH_PCT)
 
-    # --- lumped data, cross-build only -------------------------------------
     for lbl, x, y, f, caps in (
             ("A  first build, 32 rings, lumped caps", ax, ay, af, [v[0] for v in fa]),
             ("B  shipped build, 16 rings, lumped caps", *read_shipped_lumped(),
@@ -197,13 +151,9 @@ def main():
                  st.pstdev([a - p for a, p in zip(c, pc)]), base)
         print()
 
-    print("  Take those two lightly. The lumped deck gets one capacitance per net")
-    print("  and nothing else moves, so a capacitance fit is recovering its own")
-    print("  input. Build B does show one real thing: the first build's fit, a")
-    print("  different RTL on a different placement, lands on this pattern without")
-    print("  being refitted.\n")
+    print("  The lumped decks vary nothing but capacitance, so a capacitance fit")
+    print("  there gets its own input back.\n")
 
-    # --- the real test -----------------------------------------------------
     cx, cy, cf = read_rc()
     c = centred(cf)
     base = st.pstdev(c)
@@ -221,23 +171,6 @@ def main():
                         ([C], "ring capacitance"),
                         ([C, R], "capacitance and resistance")):
         line(label, loo_rms(cols, c), base)
-
-    best = loo_rms([C, R], c)
-    print("\nPosition gets nowhere. Cross validated it is worse than leaving the")
-    print("data alone, which is what a per-instance routing fingerprint should do:")
-    print("no smooth surface underneath, so the fit only adds noise. The literature")
-    print("correction for systematic process variation does not reach this.")
-    print("\nThe design database does carry it. Capacitance and resistance together")
-    print("take %.0f%% of the spread out of sample, from %.0fx the mismatch floor down"
-          % ((1 - best / base) * 100, base / MISMATCH_PCT))
-    print("to %.0fx. Two numbers cannot stand in for 33 resistors and 65 capacitors"
-          % (best / MISMATCH_PCT))
-    print("per ring, so the rest needs the network simulated instead of summarised,")
-    print("and gen_rc_decks.py already runs that.")
-    print("\nWhether any of it survives fabrication is not something this can answer.")
-    print("Two parasitic models of one layout bound the prediction from below and say")
-    print("nothing about a real die. The per-ring numbers are frozen before the chips")
-    print("arrive, so at least it will be a test and not a fit.")
 
 
 if __name__ == "__main__":

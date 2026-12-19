@@ -1,53 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""G.3 step 1: freeze the two-arm build before anything overwrites it.
-
-Step 2 copies the generated three-arm modules over `dualarm/src/`. That is
-the one irreversible edit in the runbook, and after it the two-arm design
-exists nowhere on disk. Everything Phase E measured, the whole two-arm
-result the paper quotes, was read off files that are about to be replaced.
-So they get copied somewhere first, and the copy gets a manifest.
-
-The archive is not only insurance. `chip/gen_e2_rtl.py` transforms the live
-`dualarm/src/` and its checks need the untransformed design to run their
-control against. Once the install has happened the live tree is the
-transformed design and that control has nothing to compare with. Pointing
-the generator at this archive instead keeps its sixteen checks, its control
-and its planted faults working after the install, and turns the gate's
-diff into a stronger statement than the one it made before: what is
-installed in `dualarm/src/` is exactly what transforming the frozen
-two-arm design produces. See docs/phaseG_g3_steps1to6.md.
-
-What it checks:
-
-  A01  every raw build input the release manifest hashes is on disk
-  A02  every one of them still hashes to what the manifest recorded
-  A03  every source file the runbook's archive step names is in the archive
-  A04  every archived copy still hashes to what MANIFEST.txt records
-  A05  no hash appears outside the manifest's two tables
-  A06  no archived file is empty
-  A07  the archive holds nothing the archive step did not name
-  A08  the manifest names the build it froze, by the DEF hash
-  A09  the frozen top level is the two-arm design, not something later
-  A10  the manifest states the drift between the two source trees
-  A11  no archived copy carries a carriage return
-
-There is no date line in MANIFEST.txt on purpose. The gate regenerates the
-file and diffs it against the committed copy, so every line has to be
-derivable from what is in the archive, and a date is not. Git holds the
-date. RELEASE_MANIFEST.json recorded its own hash and disagreed with itself on
-every run, which cost a day on 31 August. A05 is the guard against that
-shape. Every hash this file is entitled to carry sits in one of its two
-tables, so a hash anywhere else belongs to nothing, which is what a file
-recording its own sum looks like from the outside.
-
-Usage:
-    python3 archive_baseline.py --selftest
-    python3 archive_baseline.py --freeze
-    python3 archive_baseline.py --manifest /tmp/frozen_manifest.txt
-    python3 archive_baseline.py
-"""
+"""Freeze the two-arm build before anything overwrites it. G.3 step 1."""
 
 import argparse
 import hashlib
@@ -64,11 +18,6 @@ MANIFEST = "MANIFEST.txt"
 RELEASE = os.path.join(HERE, "RELEASE_MANIFEST.json")
 RUNBOOK = os.path.join(HERE, "G3_RUNBOOK.json")
 
-# The raw build files, keyed the way RELEASE_MANIFEST.json keys them. Two of
-# its ten keys are not build outputs and are not looked for here: macro_lef
-# is Arm B's hardened macro, which is an input to the build rather than a
-# product of it, and cost is chip/ARMC_COST.json, which is an artefact of
-# Phase E. The runbook says the same thing in raw_carried_forward.
 RAW_PATHS = {
     "def": "dualarm/build_current/%s.def" % DESIGN,
     "netlist": "dualarm/build_current/%s.nl.v" % DESIGN,
@@ -80,18 +29,10 @@ RAW_PATHS = {
     "dualarm_par_ff_out.txt": "dualarm/build_current/dualarm_par_ff_out.txt",
 }
 
-# The two source trees. dualarm/src is the one the build reads and the one
-# backup_to_repo.sh mirrors to the clone's src/. The top-level src/ in the
-# working tree is read by nothing in that chain and has been the June
-# single-arm design since dual-arm v2 landed on 22 July. Both are archived,
-# because "the two disagreed and here is by how much" is a fact about this
-# repository, and because step 2 resyncs the second
-# from the first and the drift stops being visible afterwards.
 DUALARM_SRC = ("ro_puf.v", "ro_puf_core.v", "tt_um_ro_puf.v", "ro_macro.v",
                "config.json")
 TOP_SRC = DUALARM_SRC
 
-# Where gen_e2_rtl.py looks for its untransformed inputs after the install.
 TRANSFORM_INPUTS = ("ro_puf_core.v", "ro_puf.v", "tt_um_ro_puf.v",
                     "ro_macro.v", "config.json")
 
@@ -101,19 +42,6 @@ def sha256_bytes(blob):
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -134,16 +62,7 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------ the archive
-
 def plan():
-    """archive name -> the path in the working tree it is a copy of.
-
-    Flat two-directory layout on purpose. Nesting the real paths would put a
-    second `dualarm/` inside `dualarm/`, and the point of the archive is that
-    a reader can tell at a glance which of the two source trees a file came
-    from.
-    """
     rows = []
     for name in DUALARM_SRC:
         rows.append(("dualarm_src/" + name, "dualarm/src/" + name))
@@ -155,7 +74,6 @@ def plan():
 
 
 def runbook_archives():
-    """The paths G3_RUNBOOK.json's archive step says have to be kept."""
     with open(RUNBOOK, "r", encoding="utf-8") as fh:
         book = json.load(fh)
     for step in book["steps"]:
@@ -165,7 +83,6 @@ def runbook_archives():
 
 
 def recorded_raw():
-    """raw_inputs out of RELEASE_MANIFEST.json, narrowed to build outputs."""
     with open(RELEASE, "r", encoding="utf-8") as fh:
         rel = json.load(fh)
     raw = rel.get("raw_inputs", {})
@@ -173,7 +90,6 @@ def recorded_raw():
 
 
 def read_archive(root=None):
-    """Every file in the archive except the manifest, as name -> bytes."""
     base = os.path.join(root or ROOT, ARCHIVE)
     out = {}
     if not os.path.isdir(base):
@@ -189,8 +105,6 @@ def read_archive(root=None):
                 out[name] = fh.read()
     return out
 
-
-# ----------------------------------------------------------- the manifest
 
 HEADER = [
     "two-arm baseline, frozen before G.3 step 2 replaced dualarm/src",
@@ -213,7 +127,6 @@ HEADER = [
 
 
 def render(files, raw, origins):
-    """The manifest text. Everything in it comes from committed bytes."""
     lines = list(HEADER)
     lines.append("build frozen, hashes as RELEASE_MANIFEST.json recorded them")
     for key in sorted(raw):
@@ -237,7 +150,6 @@ def render(files, raw, origins):
 
 
 def tree_drift(files):
-    """How many of the paired source files agree, and how many do not."""
     same = differ = 0
     for name in sorted(files):
         if not name.startswith("dualarm_src/"):
@@ -259,13 +171,6 @@ def tree_drift(files):
 
 
 def split_sections(text):
-    """The manifest's two tables and everything that is not in them.
-
-    A05 wants the third of those. Every hash the file is entitled to carry
-    sits in one of the two tables, so a hash anywhere else is a hash that
-    belongs to nothing, which is what a file recording its own sum looks
-    like from the outside.
-    """
     raw_rows, file_rows, other = [], [], []
     mode = None
     for line in text.split("\n"):
@@ -284,7 +189,6 @@ def split_sections(text):
 
 
 def manifest_hashes(text):
-    """name -> (sha256, size) parsed back out of the manifest text."""
     out = {}
     for line in split_sections(text)[1]:
         parts = line.split()
@@ -292,8 +196,6 @@ def manifest_hashes(text):
             out[parts[0]] = (parts[2], int(parts[3]))
     return out
 
-
-# ------------------------------------------------------------- the checks
 
 def run_checks(files, text, raw_recorded, raw_disk, runbook_list, origins):
     res = Results()
@@ -371,8 +273,6 @@ def run_checks(files, text, raw_recorded, raw_disk, runbook_list, origins):
 
     return res
 
-
-# ------------------------------------------------------------- the fixture
 
 def fixture(mutate_files=None, mutate_text=None):
     origins = plan()
@@ -484,8 +384,6 @@ def selftest():
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------- the work
-
 def gather(root=None):
     base = root or ROOT
     origins = plan()
@@ -501,7 +399,6 @@ def gather(root=None):
 
 
 def freeze(root=None):
-    """Copy the sources in. Refuses to overwrite an archive that exists."""
     base = root or ROOT
     dest = os.path.join(base, ARCHIVE)
     if os.path.isdir(dest) and os.listdir(dest):

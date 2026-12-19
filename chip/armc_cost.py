@@ -1,52 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""What a third arm costs, priced against what the two existing arms cost.
-
-E.1's checklist wants area, routing, power, mux and interface cost for Arm C
-before anything is built. The trap in a study like that is inventing the unit
-costs. So none are invented here. Every one is measured off
-`dualarm/build_current`, which already contains sixteen automatically placed
-rings and sixteen hardened macros wired into the same counter, and the model
-then multiplies measured costs by a ring count.
-
-What gets measured:
-
-- Arm A, per ring: cells, standard-cell area, signal nets, routed wire length,
-  extracted wire capacitance, and the bounding box the placer actually used.
-- Arm B, per macro: the same for the two nets that leave each macro.
-- The enable decode: every cell in the transitive fanin of the thirty-two
-  oscillator enables, back to the select register and the window enable.
-- Routing headroom: routed length per layer against the track capacity the
-  DEF itself declares, with each layer's preferred direction derived from
-  which way its own wires run rather than assumed.
-- Leakage per square micron, from `metrics.json`.
-
-What gets priced, at several sizes each:
-
-- **Arm C**, standard-cell rings under placement and routing equalization.
-  The constraint is what costs the area: every ring has to sit in an
-  identical fixed region, so the region is charged in full whether cells fill
-  it or not. Arm A's own rings are the calibration. They range from 219.0 to
-  382.9 um2 of bounding box for the same 120.1 um2 of cells, which is a
-  density of 0.31 to 0.55, and that spread is exactly what Arm C exists to
-  remove.
-- **The load ladder**, the fallback: M otherwise identical rings, rung j
-  carrying j deliberate load cells. It needs no placement constraint, because
-  the load is a preregistered regressor and layout scatter is residual.
-
-One number this cannot settle is how many femtofarads one load cell adds.
-The SPEF is written with `PIN_CAP NONE`, so it carries wire capacitance and
-no gate capacitance, and no file in the build has the missing half. That is a
-SPICE question and `sim/spice/gono/gen_instance_decks.py` already has the
-machinery. It does not block the area answer and it does not block G.2; it
-blocks the ladder's rung spacing, which is a build-time number.
-
-Usage:
-    python3 armc_cost.py --selftest
-    python3 armc_cost.py
-    python3 armc_cost.py --json /tmp/armc_cost.json
-"""
+"""What a third arm costs, against what the two existing arms cost."""
 
 import argparse
 import collections
@@ -65,31 +20,11 @@ import tile_budget as tb                                    # noqa: E402
 BUILD = os.path.join(ROOT, "dualarm", "build_current")
 BUDGET_JSON = os.path.join(HERE, "TILE_BUDGET.json")
 
-# sky130_fd_sc_hd output pin names, plus the macro's. Until 2026-09-07 this
-# was a frozenset typed out here, with a note saying the derivation belonged
-# in extraction/cell_library.py when that module was split out. It is, so it
-# does: the sky130 names now come off extraction/CELL_LIBRARY.json, which
-# derives them by evaluating each published cell view's own truth table, and
-# L08 in that module fails if the library stops covering a master this
-# design uses. A.1 was corrected in August for exactly the habit this line
-# used to be.
-#
-# The hand-written table had ten names and the derivation has five. The four
-# it drops - Q_N, SUM, COUT, COUT_N - belong to cells this design does not
-# instantiate, so the set the classifier actually sees is unchanged and
-# ARMC_COST.json does not move. That is checked rather than asserted: C01
-# and C02 still require every signal net to have exactly one driver and only
-# the top-level inputs to have none, and they would both fire on the day a
-# dropped name turned out to matter.
-#
-# `out` is the hardened macro's output pin. It is not a library cell, it has
-# no published functional view, and it stays declared here.
 MACRO_OUTPUT_PINS = ("out",)
 CELL_LIBRARY_JSON = os.path.join(ROOT, "extraction", "CELL_LIBRARY.json")
 
 
 def library_output_pins(path=CELL_LIBRARY_JSON):
-    """The output pin names, derived, plus the macro's."""
     with open(path) as handle:
         doc = json.load(handle)
     return frozenset(doc["output_pins"]) | frozenset(MACRO_OUTPUT_PINS)
@@ -102,25 +37,17 @@ ROUTING_LAYERS = ("li1", "met1", "met2", "met3", "met4", "met5")
 ARM_A_NET = re.compile(r"^u_puf\.u_core\.g_ro_bank\[(\d+)\]\.u_ro\.(.+)$")
 ARM_B_NET = re.compile(r"^armb_(en|out)\[(\d+)\]$")
 
-# Where the enable decode stops. Beyond these the logic is the window timer
-# and the pin synchronizers, which a third arm does not change.
 DECODE_BOUNDARY = re.compile(
     r"^u_puf\.u_core\.(active_sel\[\d+\]|en_window)$")
 
-# Ring counts to price. Eight is E.1's stated floor for a comparison worth
-# making; sixteen matches the two arms already on the die.
 SIZES = (8, 12, 16)
 
-# Region densities to price Arm C at, taken from what the placer achieved on
-# Arm A without any constraint: its tightest ring, its mean, and its loosest.
 DENSITY_LABELS = ("tight", "mean", "loose")
 
 
 def pct(a, b):
     return 100.0 * a / b if b else float("nan")
 
-
-# ------------------------------------------------------------ DEF: routing
 
 TRACK_RE = re.compile(
     r"^TRACKS (X|Y) (-?\d+) DO (\d+) STEP (\d+) LAYER (\S+) ;", re.M)
@@ -129,8 +56,6 @@ POINT_RE = re.compile(r"\(\s*(\*|-?\d+)\s+(\*|-?\d+)\s*\)")
 
 
 def parse_tracks(text):
-    """Track declarations. `TRACKS X` means tracks are spaced along x, so the
-    wires that sit on them run vertically."""
     out = collections.defaultdict(dict)
     for d, start, n, step, layer in TRACK_RE.findall(text):
         out[layer][d] = {"start": int(start), "count": int(n),
@@ -139,13 +64,6 @@ def parse_tracks(text):
 
 
 def parse_routing(text):
-    """Every signal net's routed length, split by layer and by direction.
-
-    A DEF routing path is a layer name and a run of points, where `*` repeats
-    the previous coordinate. Segments are Manhattan, so a step contributes its
-    x delta to the horizontal total and its y delta to the vertical one. A
-    single-point entry is a via, not a wire, and contributes nothing.
-    """
     ms = NETS_RE.search(text)
     if not ms:
         raise ValueError("no NETS section")
@@ -194,8 +112,6 @@ def net_length(entry):
     return sum(entry["h"].values()) + sum(entry["v"].values())
 
 
-# --------------------------------------------------------- netlist as graph
-
 NL_INST_RE = re.compile(
     r"^\s*(sky130_fd_sc_hd__\w+|ro_macro_hard)\s+(\\?\S+?)\s*\((.*?)\)\s*;",
     re.S | re.M)
@@ -203,8 +119,6 @@ NL_CONN_RE = re.compile(r"\.(\w+)\s*\(\s*([^)]*?)\s*\)")
 
 
 def parse_netlist(text):
-    """Instances with their pin-to-net connections, and the driver and sink
-    tables that follow from the output-pin list above."""
     insts = {}
     for m in NL_INST_RE.finditer(text):
         name = tb.unescape(m.group(2)).strip()
@@ -222,13 +136,6 @@ def parse_netlist(text):
 
 
 def fanin_cone(insts, drivers, targets, boundary):
-    """Every instance in the transitive fanin of `targets`, and every net the
-    walk halted on.
-
-    It halts on two things: a net the boundary pattern matches, and a net with
-    no driver. Returning both together is what lets C09 say the decode ends at
-    the select register rather than wandering off into the clock tree.
-    """
     cone = set()
     seen = set()
     stopped = set()
@@ -251,20 +158,12 @@ def fanin_cone(insts, drivers, targets, boundary):
     return cone, stopped
 
 
-# ------------------------------------------------------------------- SPEF
-
 SPEF_NAME_RE = re.compile(r"^\*(\d+) (\S+)$", re.M)
 SPEF_DNET_RE = re.compile(r"^\*D_NET\s+(\S+)\s+([\d.eE+-]+)", re.M)
 SPEF_FLOW_RE = re.compile(r"^\*DESIGN_FLOW(.*)$", re.M)
 
 
 def parse_spef(text):
-    """Total capacitance per net, with the name map resolved.
-
-    The header says `PIN_CAP NONE`, so these are wire capacitances with no
-    gate capacitance in them. That is recorded rather than glossed, because
-    the load ladder's rung spacing needs the half that is missing.
-    """
     names = dict(SPEF_NAME_RE.findall(text))
     flow = SPEF_FLOW_RE.search(text)
     pin_cap = "PIN_CAP NONE" not in (flow.group(1) if flow else "")
@@ -278,18 +177,14 @@ def parse_spef(text):
     return caps, pin_cap
 
 
-# ------------------------------------------------------------- measurement
-
 def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
             metrics, positions):
-    """Every unit cost the model multiplies, plus the checks behind them."""
     res = tb.Results()
     u = design.units
     dbu = float(u)
     rh = design.row_height
     x0, y0, x1, y1 = design.die
 
-    # ------------------------------------------------------ the driver table
     multi = sorted(n for n, v in drivers.items() if len(v) > 1)
     res.add("C01", "every net has exactly one driver under the pin table",
             not multi, "%d with more than one: %s"
@@ -312,7 +207,6 @@ def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
             % (len(def_names), len(insts),
                len(def_names ^ set(insts))))
 
-    # ------------------------------------------------------------ Arm A ring
     ring_cells = collections.defaultdict(list)
     for c in design.cells:
         m = re.match(r"u_puf\.u_core\.g_ro_bank\[(\d+)\]", tb.unescape(c.inst))
@@ -342,7 +236,6 @@ def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
     res.add("C05", "the SPEF's ring nodes reproduce dualarm_positions.csv",
             worst < 0.01, "worst disagreement %.4f fF" % worst)
 
-    # ------------------------------------------------------------- routing
     bad_seg = not (x0 <= routing_bbox[0] and y0 <= routing_bbox[1]
                    and routing_bbox[2] <= x1 and routing_bbox[3] <= y1) \
         if routing_bbox[0] is not None else True
@@ -370,7 +263,6 @@ def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
         share = max(h, v) / float(h + v)
         if share < 0.90:
             lopsided.append("%s %.2f" % (layer, share))
-        # A horizontal wire rides a track spaced along y, and vice versa.
         decl = tracks.get(layer, {}).get("Y" if pref == "h" else "X")
         if decl is None:
             lopsided.append("%s has no tracks for %s" % (layer, pref))
@@ -394,7 +286,6 @@ def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
     res.add("C08", "no layer's routed length exceeds its track capacity",
             not over, ", ".join(over) or "none")
 
-    # -------------------------------------------------------- enable decode
     targets = ["u_puf.u_core.g_ro_bank[%d].u_ro.en" % i for i in range(16)]
     targets += ["armb_en[%d]" % i for i in range(16)]
     missing = [t for t in targets if t not in drivers]
@@ -411,7 +302,6 @@ def measure(design, widths, routing, tracks, insts, drivers, sinks, caps,
     per_ro = decode_masters.get("sky130_fd_sc_hd__and3_2", 0)
     shared = len(cone) - per_ro
 
-    # ------------------------------------------------------------ unit costs
     ring_area = sum(widths.get(c.master, 0) * rh
                     for cs in ring_cells.values() for c in cs)
     ring_route = dict(
@@ -493,11 +383,8 @@ def um(dbu_area, units):
 routing_bbox = (None, None, None, None)
 
 
-# ---------------------------------------------------------------- the model
-
 def price(meas, free_um2, inv_area_um2, and3_area_um2, and4_area_um2,
           existing_ros=32):
-    """Both options at every size in SIZES. Nothing here reads a file."""
     a = meas["arm_a"]
     cell = a["area_per_ring_um2"]
     route = a["routed_per_ring_um"]
@@ -558,7 +445,6 @@ def price(meas, free_um2, inv_area_um2, and3_area_um2, and4_area_um2,
 
 
 def model_checks(res, priced, free_um2):
-    """Two things the model itself can get wrong."""
     mono = True
     for key, size_key in (("armc", "rings"), ("ladder", "rungs")):
         for label in (DENSITY_LABELS if key == "armc" else (None,)):
@@ -578,16 +464,7 @@ def model_checks(res, priced, free_um2):
     return res
 
 
-# ------------------------------------------------------------------ fixture
-
 def fixture_decode_cells():
-    """The decode the fixture needs, as (instance, master, connections).
-
-    Both the fixture DEF and the fixture netlist are generated from this one
-    list, which is the only way C03 can hold: the real DEF and the real
-    netlist carry the same 6477 instances, physical cells included, and a
-    fixture whose two files were written by hand would not.
-    """
     sel = ("\\u_puf.u_core.active_sel[0] ", "\\u_puf.u_core.active_sel[1] ",
            "\\u_puf.u_core.en_window ")
     out = [("psel0", "buf_1", ".A(ui_in[0]), .X(%s)" % sel[0]),
@@ -611,8 +488,6 @@ FX_HOG_RUN = 25000
 
 
 def fixture_def_with_routing():
-    """The tile_budget fixture, plus the decode cells, plus TRACKS and a NETS
-    section whose wires run the right way for their layer."""
     base = tb.make_fixture()
     extra = []
     x = tb.FX_ROW_X
@@ -643,9 +518,6 @@ def fixture_def_with_routing():
         nets.append("    - %s ( x A ) ( y B ) + USE SIGNAL" % esc)
         nets.append("      + ROUTED %s ( %d %d ) ( %d %d ) ;"
                     % (layer, p[0], p[1], q[0], q[1]))
-    # One net carrying 500 um of met1, spread over twenty rungs. Without it
-    # the fixture routes so little that no track count can be made too small
-    # to hold it, and C08 would have no fault to answer to.
     nets.append("    - clknet ( x A ) ( y B ) + USE SIGNAL")
     for i in range(FX_HOG_RUNGS):
         y = 40000 + i * 2000
@@ -660,9 +532,6 @@ def fixture_def_with_routing():
 
 
 def fixture_netlist_with_decode():
-    """A netlist generated from the fixture DEF, so the two hold the same
-    instances. Physical cells get no connections, the ring closes on itself,
-    and the decode drives all thirty-two enables."""
     design, _ = tb.parse_def(fixture_def_with_routing())
     ring = "%s[0].u_ro" % tb.ARM_A_PREFIX
 
@@ -702,8 +571,6 @@ def fixture_netlist_with_decode():
 
 
 def fixture_spef():
-    """Wire capacitance for the fixture's ring, in the same name-mapped shape
-    the real SPEF uses, so the map resolution is exercised too."""
     head = ['*SPEF "ieee 1481-1999"', '*DESIGN "fixture"',
             '*DESIGN_FLOW "NAME_SCOPE LOCAL" "PIN_CAP NONE"',
             "*C_UNIT 1 PF", "", "*NAME_MAP"]
@@ -737,18 +604,12 @@ def run_fixture(deftext, nltext, speftext, postext, metrics):
 
 
 def fx_two_drivers(d, n, s, p, m):
-    # A cell already in both files given a second opinion about a net that
-    # already has a driver. Adding a cell to the netlist would have moved the
-    # instance sets apart as well, and that is C03's business.
     return d, n.replace("FILLER_2_0 ();",
                         "FILLER_2_0 (.X(\\u_puf.u_core.active_sel[0] ));",
                         1), s, p, m
 
 
 def fx_orphan_net(d, n, s, p, m):
-    # A sink on a net nothing drives and no port supplies, placed on a filler
-    # so it sits outside the decode cone. Orphaning a decode input instead
-    # would stop the cone walk on it and trip C09 too.
     return d, n.replace("FILLER_3_0 ();", "FILLER_3_0 (.A(nowhere));", 1), \
         s, p, m
 
@@ -780,10 +641,6 @@ def fx_wire_off_die(d, n, s, p, m):
 
 
 def fx_wrong_direction(d, n, s, p, m):
-    # Stand every second rung of the long met1 net on its end. The layer then
-    # runs half one way and half the other, which is the state C07 exists to
-    # notice: a router that has lost track of which grain a layer has. One
-    # short wire turned sideways would be lost in the rest of the length.
     state = {"i": 0}
 
     def flip(mo):
@@ -804,10 +661,6 @@ def fx_over_capacity(d, n, s, p, m):
 
 
 def fx_decode_strays(d, n, s, p, m):
-    # One decode gate fed from the clock instead of the window enable. The
-    # walk then halts on a net the boundary pattern does not match, which is
-    # the only thing C09 can see: every enable is still driven and the clock
-    # is a port, so nothing else moves.
     return d, n.replace(".C(\\u_puf.u_core.en_window ), .X(\\armb_en[7] ));",
                         ".C(clk), .X(\\armb_en[7] ));", 1), s, p, m
 
@@ -835,9 +688,6 @@ def selftest():
     print("armc_cost selftest")
     res, meas = run_fixture(d, n, s, p, m)
     ok = True
-    # C04 and C05 are statements about sixteen rings and this fixture has one,
-    # so they are expected to fail on it and are the two faults below that
-    # carry their own comparison instead.
     expect_dirty = {"C04", "C05"}
     dirty = set(res.failed()) - expect_dirty
     if dirty:
@@ -870,8 +720,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # The two model checks get their faults from a damaged model, not a
-    # damaged file, because no input file can reach them.
     fake = {"arm_a": {"area_per_ring_um2": 100.0, "routed_per_ring_um": 10.0,
                       "density": {"tight": 0.5, "mean": 0.4, "loose": 0.3}},
             "decode": {"cells": 52, "area_um2": 400.0, "shared_cells": 20}}
@@ -916,8 +764,6 @@ def selftest():
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------------- main
-
 def load(build):
     global routing_bbox
     paths = {
@@ -951,7 +797,6 @@ def load(build):
 
 
 def read_budget(design_hash):
-    """Day one's answer, and a check that it describes this DEF."""
     if not os.path.exists(BUDGET_JSON):
         raise SystemExit("run tile_budget.py --json chip/TILE_BUDGET.json "
                          "first")

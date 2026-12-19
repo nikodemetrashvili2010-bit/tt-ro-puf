@@ -1,92 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Did Arm A end up where it was told to go.
-
-Run 74 on 8 September settled that the 512 Arm A cells cannot be pinned
-FIRM at step 17. OpenROAD's cutRows refuses to cut any row that holds a
-fixed standard cell (ODB-0386, "contains N placed instances and will not be
-cut"), Arm A shares 37 rows with the Arm B macro block, so those rows ran
-whole through the macros and the endcaps landed inside them. Three runs,
-same three macros.
-
-So the cells go in at step 33 instead, through MANUAL_GLOBAL_PLACEMENTS,
-and step 33 sets PLACED rather than FIRM. PLACED means detailed placement
-at step 34 is allowed to move them, and it will if global placement has
-put something else on the same sites. The flow reports the displacement
-afterwards, in a log nobody can read from here.
-
-This reads the DEF the build wrote and says, per cell, whether it is where
-config.json told the flow to put it. It does not fail the job: a moved
-cell is a result about the mechanism and the rest of the run (gate-level
-test, precheck) is worth having either way. --strict turns that around for
-use outside CI.
-
-Checks:
-
-  F01  every instance config.json places is in the DEF
-  F02  every one stands at its coordinate, to the dbu
-  F03  every one carries its orientation
-  F04  none is UNPLACED
-  F05  the intent has every Arm A ring cell and nothing else
-  F06  every one is still the cell the frozen DEF had there
-
-F06 arrived on 10 September, after working out which nets cross the box:
-each ring's en input and its out tap, 32 nets, nothing else. Both are
-longer now that the box has pushed their other ends out, and the flow's
-answer to a longer wire is to resize the driver. A u_buf resized from
-buf_1 to buf_2 keeps its origin, so F02 and F03 call it in place, and
-the arm is no longer the one that was extracted. The masters come from
-the frozen DEF, the same file the coordinates came from.
-
-F05 is the guard against the intent itself: 16 rings of 32 cells, named as
-the RTL names them, and no macro, no Arm C cell, nothing hand-added.
-
-The real-input control is the frozen two-arm DEF. The coordinates came out
-of it, so it has to pass 512 of 512, and it is run in the gate for that
-reason: if the checker and the intent ever disagree on the source, the
-gate goes red before a build is spent finding out.
-
-Since 9 September it also says what else is inside the soft obstruction
-config.json draws round Arm A. Run 76 was the first build with the box
-and it came back 507 of 512, five cells shoved sideways or into the next
-row by something that was not there at global placement, because global
-placement cannot put anything in the box and the five moves were 3 and 4
-sites wide. Whatever it was arrived later, buffers from a repair step or
-from the clock tree are the candidates, and the annotation gave no way to
-tell. So the report now lists every instance standing in the box that is
-not an Arm A cell, with its master and its DEF SOURCE, and counts the tap
-cells and fillers separately because those belong there. It is a report,
-not a check: the two-arm build had 79 logic cells in the same box, that
-was the placer's own doing, and the frozen control has to keep passing.
-Inside means the instance origin is inside; a cell straddling the left or
-bottom edge is missed, and that is accepted for a diagnostic.
-
-DEF names are escaped per bracket, g_ro_bank\\[0\\], and config.json names
-are not. That is LibreLane's own escape_verilog_name and the same rule
-gen_placement_cfg.py's P08 round-trips.
-
-Since 11 September the intent is not in config.json at all. Run 77 named
-what moved the five: an enable decoder global placement left inside the
-soft box and a clock tree buffer, both handed an inverter's site by
-legalization, which a PLACED cell cannot refuse. So the 512 cells are now
-set FIRM at step 21 by src/arma_place.tcl, sourced from src/pdn_hook.tcl,
-the wrapper PDN_CFG now names, and MANUAL_GLOBAL_PLACEMENTS is gone from
-config.json (it would set them PLACED again at step 33). This reads the
-hook file instead: DEF-spelled names with the backslashes, coordinates
-already in dbu, OpenDB orientations mapped back to the LEF ones the DEF
-carries. What it checks did not change: whether each cell is where it was
-told to be. With FIRM the count should read 512 of 512, and a moved cell
-would mean the flow overrode a fixed placement, which is a different thing
-from legalization doing its job. The box is still read from config.json.
-
-    python3 chip/placement_fidelity.py --selftest
-    python3 chip/placement_fidelity.py \\
-        --def dualarm/build_current/tt_um_nikodemetrashvili20_ro_puf.def
-    python3 chip/placement_fidelity.py --def runs/wokwi/final/def/*.def \\
-        --annotate
-
-"""
+"""Did Arm A end up where it was told to go."""
 
 import argparse
 import glob
@@ -104,45 +19,22 @@ FROZEN_DEF = os.path.join(ROOT, "dualarm", "build_current",
                           "tt_um_nikodemetrashvili20_ro_puf.def")
 KEY = "src/arma_place.tcl"
 BOX_KEY = "PL_SOFT_OBSTRUCTIONS"
-# One placement line of the hook: a braced DEF-spelled name, x and y in
-# dbu, an OpenDB orientation. Anything else that starts with arma_fix is
-# a line the flow would choke on, and is reported rather than skipped.
 HOOK_LINE_RX = re.compile(r"^arma_fix \{([^{}\s]+)\} (\d+) (\d+) "
                           r"(R0|R90|R180|R270|MY|MYR90|MX|MXR90)$")
-# OpenDB orientation back to the LEF name the DEF carries. The inverse of
-# the table placers.py and gen_placement_cfg.py use.
 OA2LEF = {"R0": "N", "R180": "S", "R90": "W", "R270": "E",
           "MY": "FN", "MX": "FS", "MXR90": "FW", "MYR90": "FE"}
 RING_RX = re.compile(r"^u_puf\.u_core\.g_ro_bank\[(\d+)\]\.u_ro\.")
 RINGS, CELLS_PER_RING = 16, 32
 ANNOTATION_LIMIT = 3600
-# Masters that are supposed to be in the box: the tap grid was there in
-# the frozen DEF and the coordinates were chosen round it, and fillers go
-# everywhere at the end.
 TAP_RX = re.compile(r"__tap")
 FILL_RX = re.compile(r"__(fill|decap)_")
 
 
 def escape(name):
-    """LibreLane's escape_verilog_name: a backslash before each bracket."""
     return name.replace("[", "\\[").replace("]", "\\]")
 
 
-# ------------------------------------------------------------------ inputs
-
-
 def read_intent(hook_path):
-    """The placements the hook asks for, as {name: (x_dbu, y_dbu, orient)},
-    keyed the unescaped way and with the LEF orientation, which is how
-    the rest of this file has compared them since 8 September.
-
-    Until 11 September this read MANUAL_GLOBAL_PLACEMENTS out of
-    config.json, microns to dbu by Decimal the way LibreLane's reader
-    does it. The hook carries dbu already, so nothing is multiplied. A
-    placement line that does not parse raises, because the flow's own
-    reading of it would be an error at step 21 and this should not be
-    quieter than the flow.
-    """
     out = {}
     with io.open(hook_path, "r", encoding="utf-8") as fh:
         for n, line in enumerate(fh, 1):
@@ -159,8 +51,6 @@ def read_intent(hook_path):
 
 
 def read_box(config_path):
-    """The first soft obstruction in config.json as (x0, y0, x1, y1) in
-    dbu, or None when the config draws none. Decimal, as read_intent."""
     from decimal import Decimal
     with io.open(config_path, "r", encoding="utf-8") as fh:
         cfg = json.load(fh, parse_float=Decimal)
@@ -171,8 +61,6 @@ def read_box(config_path):
 
 
 def read_masters(def_path, intent):
-    """{name: master} for the intent's cells as the frozen DEF has them,
-    keyed the unescaped way the intent is."""
     comps = read_def(def_path)
     out = {}
     for name in intent:
@@ -183,15 +71,6 @@ def read_masters(def_path, intent):
 
 
 def read_def(path):
-    """COMPONENTS of a DEF, as {name: (status, x, y, orient, master,
-    source)}.
-
-    An entry can wrap onto several lines and ends at a semicolon, so lines
-    are joined until one does. An UNPLACED component has no coordinate.
-    SOURCE is the DEF's word for who added an instance, DIST on the taps
-    and fillers here, and the netlist's own cells carry none. It is kept
-    so the box report can print it next to anything it finds.
-    """
     comps = {}
     incomp = False
     buf = ""
@@ -224,9 +103,6 @@ def read_def(path):
             else:
                 comps[name] = ("UNPLACED", None, None, None, master, source)
     return comps
-
-
-# ----------------------------------------------------------------- compare
 
 
 def compare(intent, comps, box=None, masters=None):
@@ -265,9 +141,6 @@ def compare(intent, comps, box=None, masters=None):
 
 
 def box_contents(intent, comps, box):
-    """Who else is standing in the box. Taps and fillers are counted,
-    everything else is listed with master, SOURCE and origin, bottom row
-    first and left to right within a row."""
     x0, y0, x1, y1 = box
     ours = set(escape(n) for n in intent)
     out = {"taps": 0, "fillers": 0, "other": []}
@@ -318,7 +191,6 @@ def run_checks(intent, rep):
             not rep["unplaced"],
             "%d unplaced" % len(rep["unplaced"]) if rep["unplaced"]
             else "all placed")
-    # The intent itself: sixteen rings of thirty-two, nothing else.
     per = {}
     stray = []
     for name in intent:
@@ -340,11 +212,7 @@ def run_checks(intent, rep):
     return res
 
 
-# ------------------------------------------------------------------ report
-
-
 def box_tail(rep):
-    """The box's share of the headline, empty when there is no box."""
     if rep.get("box") is None:
         return ""
     other = rep["in_box"]["other"]
@@ -368,7 +236,7 @@ def headline(rep):
                len(rep["unplaced"]), box_tail(rep)))
 
 
-BOX_LIMIT = 40     # run 80 had 24 in the box and the old limit named 12
+BOX_LIMIT = 40
 
 
 def body_lines(rep, limit=12, box_limit=BOX_LIMIT):
@@ -412,8 +280,6 @@ def encode(text):
 
 
 def render_annotation(rep):
-    """A notice when all is well, an error when it is not. Neither fails
-    the job on its own; only the exit code does that."""
     kind = "notice" if rep["in_place"] == rep["intended"] else "error"
     body = "\n".join(body_lines(rep))
     enc = encode(body)
@@ -424,12 +290,7 @@ def render_annotation(rep):
                                   enc)
 
 
-# ----------------------------------------------------------------- fixture
-
-
 def fixture_intent():
-    """Six cells of ring 0 and ring 1 - enough for every fault - plus a
-    full-shape intent for F05, built rather than typed."""
     full = {}
     for r in range(RINGS):
         for i in range(CELLS_PER_RING):
@@ -440,8 +301,6 @@ def fixture_intent():
 
 
 def fixture_box(intent):
-    """The box gen_placement_cfg.py would draw round the fixture: cell
-    origins, plus one inv_1 width and one row height."""
     xs = [v[0] for v in intent.values()]
     ys = [v[1] for v in intent.values()]
     return (min(xs), min(ys), max(xs) + 1380, max(ys) + 2720)
@@ -449,8 +308,6 @@ def fixture_box(intent):
 
 def fixture_def(intent, move=None, rotate=None, drop=None, unplace=None,
                 extra=True, in_box=(), retype=None):
-    """in_box is a list of (name, master, source, x, y) to stand inside
-    the box, the way a tap, a filler or a buffer the flow added would."""
     lines = ["VERSION 5.8 ;", "DESIGN fixture ;",
              "UNITS DISTANCE MICRONS 1000 ;",
              "COMPONENTS %d ;" % (len(intent) + (1 if extra else 0)
@@ -472,7 +329,6 @@ def fixture_def(intent, move=None, rotate=None, drop=None, unplace=None,
             o = "FN" if o == "N" else "S"
         master = "sky130_fd_sc_hd__inv_2" if name == retype \
             else "sky130_fd_sc_hd__inv_1"
-        # wrap one entry to prove the joiner works
         lines.append("    - %s %s" % (escape(name), master))
         lines.append("      + PLACED ( %d %d ) %s ;" % (x, y, o))
     if extra:
@@ -514,10 +370,6 @@ def selftest():
         return rep, run_checks(intent, rep)
 
     try:
-        # The hook parser: a fixture hook of three cells, then one bad
-        # line. The names go in escaped and come out plain, the
-        # orientations go in as OpenDB names and come out as LEF ones,
-        # and a line the flow could not read is an error here too.
         hp = os.path.join(tmp, "hook.tcl")
         good = ["# header", "proc arma_fix {name x y orient} {}",
                 "set ::arma_fixed 0",
@@ -571,10 +423,6 @@ def selftest():
                 "reported as inside it")
             ok = False
 
-        # The box report. A tap and a filler inside are counted and not
-        # named; a buffer inside is named with its master and SOURCE, and
-        # a cell just past the box's right edge is not inside. None of it
-        # is a check, so F01 to F05 stay green.
         x0, y0, x1, y1 = box
         guests = [("TAP_1", "sky130_fd_sc_hd__tapvpwrvgnd_1", "DIST",
                    x0 + 4600, y0),
@@ -617,7 +465,6 @@ def selftest():
                 bad("%-4s should annotate as an error" % want)
                 ok = False
 
-        # F05 is about the intent, not the DEF: a stray name, a short ring
         for label, mut in (("a macro in the intent",
                             lambda d: d.update(
                                 {"u_rob0": (3220, 20000, "N")})),
@@ -635,9 +482,6 @@ def selftest():
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n  %s" % ("selftest passed" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
-
-
-# -------------------------------------------------------------------- main
 
 
 def main():

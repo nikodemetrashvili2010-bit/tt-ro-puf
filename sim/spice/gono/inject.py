@@ -1,72 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""How hard the clock can pull a ring, with the clock switching beside it.
-
-Every deck in this directory grounds a coupling whose far end is outside
-the ring, as if the neighbour never moved. For another ring that is right,
-since only one runs at a time. For the clock tree and the flops that change
-on its edges it is not: they switch through every window, and
-clock_neighbours.py found the clock tree beside eleven routed rings, C08
-the most at 0.760 fF, and the window timer's two low bits beside C12 at
-1.388 fF.
-
-This takes gen_rc_decks.py's distributed deck of one ring, its own parser,
-resistors and couplings as they are, and changes one thing. A coupling
-whose far end is on a named aggressor net goes to a node driven by a
-square wave instead of to ground. The source is ideal and swings the whole
-supply, so each edge pushes the most charge that capacitor can carry. Its
-edges are 100 ps unless told otherwise; how fast they are matters too, see
-below.
-
-A ring pulled toward the n-th harmonic of a square wave locks when it runs
-within K of it, and runs free outside. K is what this measures. With the
-square wave at exactly f0/n, f0 the ring's own frequency from the reference
-deck, the ring's frequency moves by an amount that depends on psi, the
-phase between the two, and K is the most it moves. Eight decks, or as many
-as --phases says, start the square wave that share of a ring period apart,
-so psi steps round the circle; each is read over a whole number of the
-square wave's periods. read gives the first harmonic of what comes back
-and the largest single change. n odd, because a square wave of even duty
-has no even harmonics; a skewed duty brings them back, but two edges
-pulling together, which is what an odd n gives, is the most one period of
-the wave can do.
-
-Where the coupling lands matters more than how much there is. Two stages
-in a row switch opposite ways, so charge spread evenly along a run of
-stages mostly undoes itself: C08 has the most clock wire beside it, about
-0.1 fF on each of eight stages in a row, and shows nothing. C11 has its
-0.489 fF on one node, the NAND's input, and nothing undoes it. A spike in
-the phase sweep is narrower than an eighth of a ring period, so --phases
-takes more, --offset starts a second set halfway between the first's, and
---only runs the few phases around a spike. --edge-ps sets the edge rate,
-which moves how much of an edge's charge lands while a stage switches.
---swing multiplies the swing, for a pull under the simulator's noise.
---loop-only grounds the couplings to the ring's output net beyond the tap
-buffer, which is in the deck since it is what gets measured.
-
-Decks:
-
-  ref       the aggressor held at 0 V. The same ring as gen_rc_decks.py
-            builds; its frequency has to match the archived log
-  pJ        the square wave at f0/n, delayed J/phases of a ring period
-  small_pJ  as pJ at 1/100 of the swing, for the noise floor
-
-Run, from sim/spice/gono/:
-
-  python3 inject.py make --arm C --ro 8 --corner tt \\
-      --aggressor clknet_4_15_0_clk --n 11 --out inject3/C08_tt_clk
-  python3 inject.py run inject3/C08_tt_clk         (ngspice, ref first)
-  python3 inject.py read inject3/C08_tt_clk        (K, from the crossings)
-
-make writes ref.spice and, once ref has run, the phase decks with the
-frequency it measured. run keeps each deck's log and its rising crossings
-at half the supply in <deck>_cross.txt, and deletes the waveform. read
-needs only the crossings. For the archive in inject3/: check makes every
-folder's decks again from the SPEF and compares them with the files, and
-table writes one row a folder, both without ngspice or a PDK; selftest
-plants faults for both.
-"""
+"""How hard the clock can pull a ring with the clock switching beside it."""
 
 import argparse
 import contextlib
@@ -90,20 +25,13 @@ from pdk_paths import atomic_write_text, sky130_spice_paths, spice_path  # noqa
 SPEF = os.path.join(PROJ, "dualarm", "build_armc",
                     "tt_um_nikodemetrashvili20_ro_puf.nom.spef")
 PHASES = 8
-EDGE_PS = 100        # rise and fall of the aggressor, ps
-SETTLE_NS = 30.0     # crossings before this are startup
-SMALL = 0.01         # swing of the small decks, as a share of the supply
-# ngspice's default reltol, 1e-3, moves this ring's frequency by tens of ppm
-# between two circuits that are electrically the same: C08's archived deck
-# and ref here, whose outside couplings go to a 0 V source instead of to
-# ground, come out 9.3 ppm apart at 1e-3, 3.7 at 1e-4 and 0.5 at 1e-5. The
-# pull is a difference between decks of one structure, and the small decks
-# measure what is left of the noise.
+EDGE_PS = 100
+SETTLE_NS = 30.0
+SMALL = 0.01
 RELTOL = 1e-4
 
 
 def partner_nets(nets):
-    """(instance, pin) -> net id, from every net's *CONN list."""
     out = {}
     for num, net in nets.items():
         for inst, pin, _ in net["conn"]:
@@ -112,7 +40,6 @@ def partner_nets(nets):
 
 
 def outside_net(node, nets, pins):
-    """The net a SPEF node outside the ring belongs to, or None."""
     base, _, rest = node.lstrip("*").partition(":")
     if base in nets and rest.isdigit():
         return base
@@ -120,12 +47,6 @@ def outside_net(node, nets, pins):
 
 
 def body(ro, arm, names, nets, aggressors, loop_only=False):
-    """The ring's RC network with the aggressors' couplings on AGG nodes.
-
-    The ring's output net, beyond the tap buffer, is in the deck too, since
-    it is what gets measured. loop_only grounds its couplings, so only the
-    31 loop nets see the aggressor. Returns (lines, coupling pF per
-    aggressor on the loop, stats with out_pf, the output net's)."""
     labels = rc.ring_nets(names, ro, arm)
     missing = [l for l in ["n%d" % k for k in range(rc.NINV + 1)]
                if l not in labels]
@@ -189,8 +110,6 @@ def body(ro, arm, names, nets, aggressors, loop_only=False):
 
 
 def deck(cfg, sources, name, pdk=None):
-    """The deck text. pdk is the (.lib, .include) pair of quoted paths, or
-    None for the ones PDK_ROOT names."""
     if pdk is None:
         corner, cellspice = sky130_spice_paths()
         pdk = (spice_path(corner), spice_path(cellspice))
@@ -228,7 +147,6 @@ def deck(cfg, sources, name, pdk=None):
 
 
 def square(v, f, td_s, scale=1.0, edge_ps=EDGE_PS):
-    """PULSE for a square wave of even duty at f, first rise at td_s."""
     per = 1.0 / f
     tr = edge_ps * 1e-12
     pw = per / 2 - tr
@@ -275,8 +193,6 @@ def make(args):
     cfg["_body"] = lines
     v = rc.CORNERS[cfg["corner"]]["supply"]
     quiet = ["DC 0"] * len(cfg["aggressors"])
-    # A check needs no PDK: the two paths come from the archived ref, and
-    # everything else is made again.
     pdk = archived_pdk(args.out) if args.check else None
     decks = [("ref", deck(cfg, quiet, "ref", pdk))]
     print("%s: %d resistors, %d grounded caps, %d inside couplings, %d"
@@ -314,8 +230,6 @@ def make(args):
     elif not args.check:
         print("  ref not run yet; run it, then make again for the phases")
     if args.check:
-        # The archived decks against what the SPEF and the archived ref
-        # give today, byte for byte.
         differ = []
         for name, text in decks:
             p = os.path.join(args.out, name + ".spice")
@@ -341,7 +255,6 @@ def make(args):
 
 
 def archived_pdk(out):
-    """The quoted .lib and .include paths in the archived ref.spice."""
     lib = inc = None
     with open(os.path.join(out, "ref.spice")) as fh:
         for line in fh:
@@ -356,14 +269,11 @@ def archived_pdk(out):
 
 
 def shown(out):
-    """The folder as the output names it, from the project root when it is
-    inside it, so two machines print the same."""
     rel = os.path.relpath(out, PROJ)
     return out if rel.startswith("..") else rel
 
 
 def crossings(path, level):
-    """Rising crossings of level in a wrdata file, linearly interpolated."""
     out, prev = [], None
     with open(path) as fh:
         for line in fh:
@@ -384,8 +294,6 @@ def read_cross(path):
 
 
 def frequency(cross, cfg, periods=None):
-    """(f, first, count) over whole periods of the square wave after the
-    settle time: n ring periods for each period of the wave."""
     start = next(i for i, t in enumerate(cross) if t >= SETTLE_NS * 1e-9)
     avail = len(cross) - 1 - start
     q = periods or avail // cfg["n"]
@@ -397,10 +305,6 @@ def frequency(cross, cfg, periods=None):
 
 
 def per_period(cross, ref, cfg, q):
-    """Each period of the square wave in the read, as ppm from the same
-    period of the reference. The pull moves the ring's phase while it is
-    read, so near a spike the read's average sits under the steepest
-    single period."""
     n = cfg["n"]
     a = next(i for i, t in enumerate(cross) if t >= SETTLE_NS * 1e-9)
     b = next(i for i, t in enumerate(ref) if t >= SETTLE_NS * 1e-9)
@@ -438,7 +342,6 @@ def run(args):
 
 
 def amplitude(df):
-    """First harmonic of df over the phase steps: (amplitude, offset)."""
     n = len(df)
     c = sum(d * math.cos(2 * math.pi * j / n) for j, d in enumerate(df))
     s = sum(d * math.sin(2 * math.pi * j / n) for j, d in enumerate(df))
@@ -446,8 +349,6 @@ def amplitude(df):
 
 
 def results(out, cfg):
-    """f0 and, for each set of phase decks that has run, the frequency
-    change by phase in ppm, its first harmonic (the pull) and its mean."""
     ref = read_cross(os.path.join(out, "ref_cross.txt"))
     f0, start, m = frequency(ref, cfg)
     res = {"f0": f0, "periods": m, "ref": ref}
@@ -465,8 +366,6 @@ def results(out, cfg):
         if len(df) != len(js):
             continue
         if cfg.get("only"):
-            # Part of the circle has no first harmonic and no mean, so the
-            # largest change is taken from the reference itself.
             res[tag] = dict(df_ppm=df, phases_run=js, amp_ppm=None,
                             offset_ppm=None,
                             peak_ppm=max(abs(d) for d in df),
@@ -532,7 +431,6 @@ TABLE = ("config", "arm", "ro", "corner", "aggressor", "loop_ff", "out_ff",
 
 
 def table(args):
-    """One row a folder under args.dir, from its crossings and the SPEF."""
     spefs, rows = {}, []
     for path in sorted(glob.glob(os.path.join(args.dir, "*",
                                               "config.json"))):
@@ -584,7 +482,6 @@ def table(args):
 
 
 def check(args):
-    """make --check on every folder under args.dir."""
     bad = 0
     folders = sorted(os.path.dirname(p) for p in glob.glob(
         os.path.join(args.dir, "*", "config.json")))
@@ -597,8 +494,6 @@ def check(args):
 
 
 def selftest(args):
-    """The arithmetic on planted inputs, and a planted change in an
-    archived deck caught by the check."""
     fails = []
 
     def expect(ok, what):

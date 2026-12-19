@@ -1,31 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Read the two Arm B macro logs and re-derive the distributed-RC shift.
-
-`gen_macro_rc_deck.py` writes a lumped deck and a distributed deck for the
-hardened macro. This reads what ngspice returned for each, takes the shift
-between them, and checks it against the prediction that was written down in
-`docs/macro_rc_run_steps.md` before the run.
-
-The logs are archived in `sim/spice/gono/macrorc/`, so this runs from a clone
-with no ngspice, no PDK and no network. That is the pattern the supply sweep and
-the per-instance run already follow and the RC, mux and boundary sweeps do not.
-
-Two things are checked rather than reported. The measured frequency comes from
-`f = `, and the period from `tp = `, and those are two separate lines that ngspice
-wrote independently, so f x tp must be 20 by construction of the measurement. And
-the shift has to be negative, because both differences between the models load
-the ring further: series resistance the lumped deck dropped entirely, and a
-coupling capacitor between two antiphase nodes presenting about twice its value
-where the lumped deck grounds it and presents one times. A positive shift means
-something is wired backwards.
-
-Usage:
-    python3 analyze_macro_rc.py
-    python3 analyze_macro_rc.py --dir macrorc
-    python3 analyze_macro_rc.py --selftest
-"""
+"""Read the two Arm B macro logs and re-derive the distributed RC shift."""
 
 from __future__ import annotations
 
@@ -36,20 +12,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Written down in docs/macro_rc_run_steps.md before the run, from the Arm A fit
-# shift = -0.4147 - 0.03961 x ring_cap_fF at the macro's 11.01 fF, and from
-# Arm A's plain mean shift. The residual scatter of that fit is 0.159 points.
 PREDICTED_FIT = -0.851
 PREDICTED_MEAN = -0.971
 FIT_RESIDUAL_SD = 0.159
 
-# Independently produced by item 5's supply sweep for Arm B at an ideal supply,
-# and quoted in item 5 of docs/hardware_todo.md. Nothing in this deck knows
-# about that number, which is what makes the agreement worth anything.
 ARMB_IDEAL_SUPPLY_MHZ = 570.616
 
-# gen_macro_deck.py, the original lumped-only prediction, at a 5 ps step over
-# 80 ns where these decks step at 1 ps over 140 ns.
 ARMB_LUMPED_COARSE_MHZ = 569.5134
 
 
@@ -58,12 +26,6 @@ class AnalysisError(Exception):
 
 
 def read_log(path: str) -> dict:
-    """Pull the frequency and the period out of one ngspice log.
-
-    A run that fell over still leaves a log, and a log missing its measurement
-    reads as an absent number rather than a wrong one, so both lines are
-    required and their consistency is checked rather than assumed.
-    """
     if not os.path.exists(path):
         raise AnalysisError(f"missing log {path}")
     txt = open(path).read()
@@ -81,9 +43,6 @@ def read_log(path: str) -> dict:
         raise AnalysisError(f"{os.path.basename(path)}: f={f_hz} tp={tp_s}, "
                             f"a ring that oscillates gives neither")
 
-    # The deck measures across 20 periods, so this identity is fixed by the
-    # deck and not by the circuit. It catches a log whose two numbers came from
-    # different runs, which is what a half-overwritten file looks like.
     cycles = f_hz * tp_s
     if abs(cycles - 20.0) > 0.01:
         raise AnalysisError(
@@ -125,13 +84,11 @@ def verdicts(a: dict) -> list[tuple[bool, str]]:
               f"the distributed model is slower, as it has to be: "
               f"{a['shift_pct']:+.3f} %"))
 
-    # The lumped rebuild against a number produced by a different generator.
     v.append((abs(a["gap_vs_ideal_supply"]) < 0.01,
               f"the lumped rebuild reproduces item 5's independent Arm B "
               f"ideal-supply figure of {ARMB_IDEAL_SUPPLY_MHZ} MHz to "
               f"{a['gap_vs_ideal_supply']:+.4f} %"))
 
-    # And against the coarse-step original, where a small gap was predicted.
     v.append((abs(a["gap_vs_coarse"]) < 0.3,
               f"it sits {a['gap_vs_coarse']:+.3f} % from gen_macro_deck.py's "
               f"{ARMB_LUMPED_COARSE_MHZ} MHz, which stepped at 5 ps where these "
@@ -150,7 +107,6 @@ def verdicts(a: dict) -> list[tuple[bool, str]]:
 
 
 def selftest() -> int:
-    """Faults that would otherwise read as a result."""
     import tempfile
 
     GOOD_L = ("No. of Data Rows : 140014\n"
@@ -180,7 +136,6 @@ def selftest() -> int:
     cases.append(("a log with no frequency line is caught", missing_f, True))
 
     def inconsistent():
-        # f and tp that do not multiply to 20 cycles
         try:
             analyze(d(rc="No. of Data Rows : 140014\n"
                          "tp                  =  1.000000e-08 targ= 1 trig= 2\n"
@@ -191,7 +146,6 @@ def selftest() -> int:
     cases.append(("f and tp from different runs are caught", inconsistent, True))
 
     def backwards():
-        # distributed faster than lumped: physically impossible here
         swapped = analyze(d(lumped=GOOD_R, rc=GOOD_L))
         return not verdicts(swapped)[3][0]
     cases.append(("a distributed result faster than lumped fails", backwards, True))
@@ -203,7 +157,6 @@ def selftest() -> int:
                   rows_differ, True))
 
     def drifted():
-        # a lumped rebuild that misses the independent reference
         a = analyze(d(lumped=GOOD_L.replace("5.706159e+08", "5.500000e+08")
                                    .replace("3.504985e-08", "3.636364e-08")))
         return not verdicts(a)[4][0]

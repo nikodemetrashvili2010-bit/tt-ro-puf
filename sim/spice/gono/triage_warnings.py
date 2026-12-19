@@ -2,28 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-"""Per-net triage of the warning classes the dual-arm flow reports.
-
-SIGNOFF.md carries six warning classes from `dualarm/build_current/` and says
-each one needs triage against the design before I order silicon. Counting them
-is what metrics.json already does. This script names them instead: it reads the
-DEF, the SPEF and the gate netlist, re-derives each count from the layout
-itself, and fails if a number it derives disagrees with the number the flow
-recorded.
-
-The point is the disagreement. metrics.json says nine disconnected pins; that
-is a number I can neither act on nor defend. This says the nine are ui_in[7]
-and uio_in[7:0], every one an unused chip input, and that no internal net is
-among them. The second statement can be wrong, which is why it is worth making.
-
-Nothing here needs ngspice, a PDK or a network. Point it at an archived build
-bundle and it re-derives from the four files in that folder.
-
-Usage
-    python3 triage_warnings.py --build ../../../dualarm/build_current
-    python3 triage_warnings.py --build ... --all-builds ../../.. --json out.json
-    python3 triage_warnings.py --selftest
-"""
+"""Per net triage of the warning classes the dual-arm flow reports."""
 
 from __future__ import annotations
 
@@ -34,19 +13,10 @@ import re
 import sys
 from collections import Counter, defaultdict
 
-# Output pins of every cell this design instantiates. Anything not in here is
-# read as an input. The set is closed over the 48 cell types in the shipped
-# netlist plus the Arm B macro, and check_cell_coverage() below refuses to run
-# on a netlist carrying a cell whose pins this does not cover.
 OUT_PINS = {"X", "Y", "Q", "Q_N", "HI", "LO", "COUT", "SUM", "out"}
 
-# Cells with no signal pins at all: they are placed, they draw no timing arc.
 PHYSICAL_ONLY = ("__decap_", "__fill_", "__tapvpwrvgnd_", "__tap_")
 
-# Every input pin name that appears across the five archived netlists, plus the
-# rest of the sky130 hd sequential and scan pins so a re-harden that picks a
-# different flop does not trip the guard for no reason. DIODE belongs here: an
-# antenna diode is a sink by construction.
 KNOWN_INPUT_PINS = {
     "A", "A0", "A1", "A1_N", "A2", "A2_N", "A3", "A4", "A_N",
     "B", "B1", "B1_N", "B2", "B_N",
@@ -56,7 +26,6 @@ KNOWN_INPUT_PINS = {
     "DIODE", "en",
 }
 
-# LibreLane's sky130 default, which src/config.json does not override.
 MAX_FANOUT = 10
 
 
@@ -64,28 +33,11 @@ class TriageError(Exception):
     pass
 
 
-# ---------------------------------------------------------------------------
-# parsing
-# ---------------------------------------------------------------------------
-
 def unescape(name: str) -> str:
-    r"""DEF writes bus nets as u_core.active_sel\[0\]; SPEF and Verilog do not.
-
-    Every cross-file join in this script goes through here. Getting it wrong
-    does not raise, it silently makes two files look like they share no nets,
-    which is why the joins are asserted against a floor further down.
-    """
     return name.replace("\\", "").strip()
 
 
 def read_def_nets(path: str) -> tuple[dict[str, list[tuple[str, str]]], list[str]]:
-    """Return {net: [(instance, pin), ...]} plus the SPECIALNETS names.
-
-    A DEF net entry carries its connections first and its routing after the
-    first `+` option. Routing segments are also parenthesised coordinate pairs,
-    so a regex over the whole entry reads them as connections and inflates
-    every fanout. Splitting on the option marker first is the whole trick.
-    """
     txt = open(path).read()
     m = re.search(r"^NETS\s+\d+\s*;(.*?)^END NETS", txt, re.S | re.M)
     if not m:
@@ -103,8 +55,6 @@ def read_def_nets(path: str) -> tuple[dict[str, list[tuple[str, str]]], list[str
     if sm:
         special = [unescape(s) for s in re.findall(r"\n\s*-\s+(\S+)", sm.group(0))]
 
-    # A routing coordinate that survived the split would show up as a
-    # connection whose "instance" is all digits. There should be none.
     stray = [(n, c) for n, cs in nets.items() for c in cs if c[0].isdigit()]
     if stray:
         raise TriageError(
@@ -114,12 +64,6 @@ def read_def_nets(path: str) -> tuple[dict[str, list[tuple[str, str]]], list[str
 
 
 def read_spef_caps(path: str) -> dict[str, float]:
-    """Return {net: total capacitance in fF}.
-
-    C_UNIT is asserted rather than assumed. A deck that reads PF as FF is off
-    by a thousand and still looks like a plausible number, which is the kind of
-    error that survives review.
-    """
     txt = open(path).read()
     unit = re.search(r"^\*C_UNIT\s+([0-9.]+)\s+(\w+)", txt, re.M)
     if not unit:
@@ -140,13 +84,6 @@ def read_spef_caps(path: str) -> dict[str, float]:
 
 
 def read_netlist(path: str):
-    """Return (instances, drivers, assigns, ports).
-
-    instances: [(cell, name, {pin: net})]
-    drivers:   {net: (cell, instance, pin)}
-    assigns:   [(lhs, rhs)]
-    ports:     {port: direction}
-    """
     src = re.sub(r"//[^\n]*", "", open(path).read())
 
     inst_re = re.compile(
@@ -183,23 +120,6 @@ def read_netlist(path: str):
 
 
 def check_cell_coverage(instances) -> list[tuple[str, str]]:
-    """Refuse to judge a netlist carrying a pin name this script cannot classify.
-
-    The failure this guards is a driver going unseen: a pin that is really an
-    output, read as an input, makes the net it drives look undriven and
-    produces a false finding shaped exactly like a real one.
-
-    Testing it per cell type does not work. In the wokwi build the only
-    clkbuf_4 in the netlist is `clkload0`, a CTS load-balancing buffer with its
-    output deliberately left unconnected, so that type never exposes an output
-    and a per-type rule calls it unknown. The pin name is what matters, so
-    that is what gets checked. Every pin name across the five archived
-    netlists is in one of the two sets below.
-
-    An instance that omits its output is legitimate and is returned, not
-    raised on: CTS leaves load buffers dangling on purpose, and a conb_1 tie
-    cell connects only the polarity it is being used for.
-    """
     unknown_pins: dict[str, tuple[str, str]] = {}
     dangling: list[tuple[str, str]] = []
     for cell, name, pins in instances:
@@ -220,21 +140,8 @@ def check_cell_coverage(instances) -> list[tuple[str, str]]:
     return dangling
 
 
-# ---------------------------------------------------------------------------
-# the six classes
-# ---------------------------------------------------------------------------
-
 def triage(build: str) -> dict:
     def one(pattern, prefer=None):
-        """Find the single file matching pattern under the build folder.
-
-        My archived bundles are flat. A LibreLane final/ folder is not: it
-        keeps views in per-format subfolders and writes one SPEF per corner
-        under spef/{min,nom,max}/. Walk both shapes, then use `prefer` to pick
-        the corner. Anything still ambiguous is refused rather than guessed,
-        because silently reading the max-corner SPEF while the metrics describe
-        nom is the kind of mismatch that produces a clean wrong answer.
-        """
         hits = []
         for dirpath, dirnames, filenames in os.walk(build):
             if dirpath.count(os.sep) - build.count(os.sep) > 2:
@@ -264,8 +171,6 @@ def triage(build: str) -> dict:
     instances, drivers, assigns, ports = read_netlist(nl_path)
     dangling_outputs = check_cell_coverage(instances)
 
-    # The three files must actually describe the same build. A join that
-    # silently matches nothing would make every count come out clean.
     shared = set(def_nets) & set(caps)
     if len(shared) < 0.5 * len(caps):
         raise TriageError(
@@ -274,8 +179,6 @@ def triage(build: str) -> dict:
 
     out: dict = {"build": build, "metrics": metrics_path}
 
-    # --- 1. disconnected pins ---------------------------------------------
-    # A DEF net whose only connection is a top-level PIN reaches no instance.
     orphan_ports = sorted(n for n, c in def_nets.items()
                           if len(c) == 1 and c[0][0] == "PIN")
     out["disconnected"] = {
@@ -287,14 +190,6 @@ def triage(build: str) -> dict:
         "any_internal": [p for p in orphan_ports if p not in ports],
     }
 
-    # --- 2. unannotated timing nets ---------------------------------------
-    # The nets the SPEF carries no D_NET for are exactly the orphan-PIN nets
-    # above. The tool's own count sits higher than that, by an offset this
-    # script reports rather than explains. The first version of this section
-    # did explain it, and was wrong: it charged the offset to the 16 black-box
-    # macro instances, which matched on build_current and then failed on the
-    # wokwi build, which has no macro at all and the same offset. Two numbers
-    # agreeing once is not a mechanism.
     unannotated = sorted(set(def_nets) - set(caps))
     macro_cells = [i for i in instances
                    if not i[0].startswith("sky130_") and i[2]]
@@ -312,7 +207,6 @@ def triage(build: str) -> dict:
                                     else None,
     }
 
-    # --- 3. max fanout ------------------------------------------------------
     fanout = {n: len([c for c in cs if c[0] != "PIN" and c[1] not in OUT_PINS])
               for n, cs in def_nets.items()}
     over = sorted(((v, n) for n, v in fanout.items() if v > MAX_FANOUT), reverse=True)
@@ -327,8 +221,6 @@ def triage(build: str) -> dict:
         "histogram": dict(sorted(Counter(fanout.values()).items())),
     }
 
-    # --- 4. floating timing nets -------------------------------------------
-    # Structural check: no net in the netlist may lack a driver or a load.
     loads: dict[str, list] = defaultdict(list)
     for cell, name, pins in instances:
         for pin, net in pins.items():
@@ -352,7 +244,6 @@ def triage(build: str) -> dict:
         "instances_with_output_omitted": sorted(dangling_outputs),
     }
 
-    # --- 5. max slew --------------------------------------------------------
     by_corner = {k.split("corner:")[1]: v for k, v in metrics.items()
                  if k.startswith("design__max_slew_violation__count__corner:")}
     ring_nets = {n: c for n, c in caps.items()
@@ -380,7 +271,6 @@ def triage(build: str) -> dict:
                                   if ring_nets else None,
     }
 
-    # --- 6. lint ------------------------------------------------------------
     out["lint"] = {
         "warnings": metrics.get("design__lint_warning__count"),
         "errors": metrics.get("design__lint_error__count"),
@@ -394,7 +284,6 @@ def triage(build: str) -> dict:
 
 
 def verdicts(t: dict) -> list[tuple[bool, str]]:
-    """Each derived number against the number the flow recorded."""
     v = []
     d, u, f, fl, s = (t["disconnected"], t["unannotated"], t["fanout"],
                       t["floating"], t["slew"])
@@ -437,10 +326,6 @@ def verdicts(t: dict) -> list[tuple[bool, str]]:
     v.append((fl["recorded_pins"] == 0,
               f"floating timing pins recorded as {fl['recorded_pins']}"))
 
-    # The corner verdicts only mean something on a build that reported per-corner
-    # counts. A build with no corner keys is not a build that passed them.
-    # max, min and nom are three delay views of one PVT corner, not three
-    # corners, so these sum views rather than independent violations.
     if s["by_corner"]:
         ff = [k for k in s["by_corner"] if "_ff_" in k]
         ss = [k for k in s["by_corner"] if "_ss_" in k]
@@ -451,9 +336,6 @@ def verdicts(t: dict) -> list[tuple[bool, str]]:
                   f"every one of the {len(ss)} slow-corner views has violations "
                   f"({', '.join(str(s['by_corner'][k]) for k in sorted(ss))}) "
                   f"while every fast-corner view has none"))
-    # The claim under test is that the slew risk is not in the measurement
-    # path. A ratio threshold would be invented, so this asks the question
-    # directly: no ring net is among the heaviest in the design.
     if s["ring_fF_max"] and s["nonring_fF_max"]:
         v.append((s["ring_fF_max"] < s["nonring_fF_max"],
                   f"the heaviest ring net is lighter than the heaviest net "
@@ -469,12 +351,6 @@ def verdicts(t: dict) -> list[tuple[bool, str]]:
 
 
 def floating_invariance(root: str) -> list[dict]:
-    """The floating-net count against every archived build in the tree.
-
-    If the number tracks design size it is a property of this design and needs
-    explaining. If it is the same in a 226-instance macro and a 7000-instance
-    block, it is a property of the flow.
-    """
     rows = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames
@@ -499,10 +375,6 @@ def floating_invariance(root: str) -> list[dict]:
         })
     return sorted(rows, key=lambda r: (r["instances"] or 0))
 
-
-# ---------------------------------------------------------------------------
-# selftest
-# ---------------------------------------------------------------------------
 
 MIN_DEF = """VERSION 5.8 ;
 DESIGN t ;
@@ -565,13 +437,6 @@ MIN_METRICS = {
 
 
 def selftest() -> int:
-    """Nine planted faults, each of which must be caught.
-
-    An analysis that has never failed has not been tested. Case 2 is the one
-    that matters most: it plants the routing-as-connection bug that inflated
-    every fanout on the first pass of this script, and it has to be caught by
-    the parser rather than by a number looking wrong.
-    """
     import tempfile
     import shutil
 
@@ -585,13 +450,11 @@ def selftest() -> int:
 
     cases: list[tuple[str, callable, bool]] = []
 
-    # 1. the clean case must pass every verdict
     def clean():
         t = triage(build_dir())
         return all(ok for ok, _ in verdicts(t))
     cases.append(("clean minimal build passes all verdicts", clean, True))
 
-    # 2. routing coordinates must not be read as connections
     def routing_leak():
         bad = MIN_DEF.replace("  + ROUTED met1 ( 100 200 ) ( 300 200 ) ;",
                               "( 100 200 ) ( 300 200 ) ;")
@@ -603,16 +466,12 @@ def selftest() -> int:
     cases.append(("routing coordinates parsed as connections is caught",
                   routing_leak, True))
 
-    # 3. wrong capacitance unit must not pass silently
     def unit():
-        # 0.001234 pF is 1.234 fF. Read as FF it would be 0.001234, read as NF
-        # it would be 1234. The reported value carries two decimals.
         got = t if (t := triage(build_dir())["slew"]["heaviest"][0]["fF"]) else 0
         return abs(got - 1.23) < 0.005
     cases.append(("PF is converted to fF, 0.001234 pF reads as 1.23 fF",
                   unit, True))
 
-    # 4. an unknown cell with no known output pin must stop the run
     def unknown_pin():
         nl = MIN_NL.replace("sky130_fd_sc_hd__buf_1 u2 (.A(n1), .X(n2));",
                             "some_new_cell u2 (.A(n1), .ZZ(n2));")
@@ -624,7 +483,6 @@ def selftest() -> int:
     cases.append(("a pin name we cannot classify stops the run",
                   unknown_pin, True))
 
-    # An instance that omits its output is normal and must not stop the run.
     def dangling_output_ok():
         nl = MIN_NL.replace("sky130_fd_sc_hd__buf_1 u2 (.A(n1), .X(n2));",
                             "sky130_fd_sc_hd__buf_1 u2 (.A(n1), .X(n2));\n"
@@ -635,7 +493,6 @@ def selftest() -> int:
     cases.append(("a CTS load buffer with its output omitted is recorded, "
                   "not raised on", dangling_output_ok, True))
 
-    # 5. a disconnected pin count that disagrees with metrics must fail
     def count_mismatch():
         m = dict(MIN_METRICS, **{"design__disconnected_pin__count": 5})
         t = triage(build_dir(metrics=m))
@@ -643,7 +500,6 @@ def selftest() -> int:
     cases.append(("a disconnected-pin count that disagrees with metrics fails",
                   count_mismatch, True))
 
-    # 6. an internal net among the disconnected pins must be reported
     def internal_orphan():
         defs = MIN_DEF.replace("- spare ( PIN spare ) ;",
                                "- spare ( PIN spare ) ;\n- _999_ ( PIN _999_ ) ;")
@@ -653,7 +509,6 @@ def selftest() -> int:
     cases.append(("an internal net among the disconnected pins is reported",
                   internal_orphan, True))
 
-    # 7. an undriven net must be reported as floating
     def undriven():
         nl = MIN_NL.replace("sky130_fd_sc_hd__inv_1 u1 (.A(in1), .Y(n1));",
                             "sky130_fd_sc_hd__inv_1 u1 (.A(in1), .Y(nX));")
@@ -662,7 +517,6 @@ def selftest() -> int:
     cases.append(("a net that lost its driver is reported as undriven",
                   undriven, True))
 
-    # 8. a real fanout violation must be found and counted
     def fanout_violation():
         loads = " ".join(f"( u{i} A )" for i in range(3, 3 + MAX_FANOUT + 1))
         defs = MIN_DEF.replace("- n1 ( u1 Y ) ( u2 A )",
@@ -675,10 +529,6 @@ def selftest() -> int:
     cases.append((f"a net at fanout {MAX_FANOUT + 1} is caught as a violation",
                   fanout_violation, True))
 
-    # 9. a net missing from the SPEF that is not an unused input must be caught.
-    # This is the case that killed the first version of the unannotated
-    # section, which explained the tool's count with a decomposition that
-    # happened to add up on one build.
     def spef_gap():
         spef = MIN_SPEF.replace("*D_NET *2 0.001234\n*END\n", "")
         t = triage(build_dir(spef=spef))
@@ -686,7 +536,6 @@ def selftest() -> int:
     cases.append(("a net missing from the SPEF that is not an unused input fails",
                   spef_gap, True))
 
-    # 10. a DEF and SPEF from different builds must not join silently
     def wrong_pair():
         spef = MIN_SPEF.replace("*1 n1", "*1 zzz1").replace("*2 n2", "*2 zzz2")
         spef = spef.replace("*3 in1", "*3 zzz3")
@@ -711,8 +560,6 @@ def selftest() -> int:
     print(f"{len(cases) - failures} of {len(cases)} selftests pass")
     return 1 if failures else 0
 
-
-# ---------------------------------------------------------------------------
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,

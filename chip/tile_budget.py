@@ -1,55 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Where every micron of the placed 2x2 die goes, and what is left for Arm C.
-
-E.1 asks what a third layout treatment costs. Half of that question is how much
-room there is, and the only answer on record was the comment above
-`tiles: "2x2"` in `info.yaml`: sixteen 60x40 um macros on a 4x4 grid need
-334.88 x 225.76 um. That says what the macros need. It says nothing about what
-is left over, and the leftover is the number the Arm C decision turns on.
-
-This reads the placed DEF of `dualarm/build_current` and answers it.
-
-No cell widths come from a library file. The sky130 LEF is not in this
-repository and adding a PDK to settle one arithmetic question is the wrong
-trade, so every width is recovered from the placement itself: a legalized row
-is packed edge to edge, so the distance from one cell's origin to the next
-cell's origin is the left cell's width. Every master in this design abuts
-something somewhere, so every width comes out.
-
-Three things make the recovery trustworthy rather than convenient.
-
-A master must never show two different widths across the abutments it takes
-part in. Every row must be exactly full, first cell flush with the row origin
-and last cell flush with the row end, no gap and no overlap between. And the
-row site area must equal the area of the cells standing on it. Those are one
-property seen three ways and they are one check here, because a fault in any of
-them shows up in all three and a check that cannot be isolated is not a check.
-
-The independent test is the total. Standard cells at row height, macros at the
-height their own LEF declares, summed, must equal `design__instance__area` in
-`metrics.json`. OpenLane wrote that number during the same run from its own
-database, this script does not read it until the comparison, and the two agree
-to within a rounding step.
-
-The reclaimable/held split is the one judgement in the file and it is stated,
-not derived. Filler and decap come out and go back around whatever is placed
-instead. Taps do not: sky130 wants one within a fixed distance of every cell,
-so the tap count follows the row area rather than the occupancy. Antenna diodes
-stay. Logic and the Arm A rings stay by definition. Whether all of the decap is
-really free is a power-integrity question this script cannot answer and does
-not pretend to; see `docs/phaseE_tile_budget.md`.
-
-Usage:
-    python3 tile_budget.py --selftest
-    python3 tile_budget.py
-    python3 tile_budget.py --json /tmp/tile_budget.json
-    python3 tile_budget.py --build ../dualarm/build_current
-
-The archived answer is `TILE_BUDGET.json` beside this file. CI regenerates it
-and diffs. That works here because, unlike Phase A, every input is committed.
-"""
+"""Where every micron of the placed 2x2 die goes and whats left for Arm C."""
 
 import argparse
 import collections
@@ -68,35 +20,16 @@ MACRO_MASTER = "ro_macro_hard"
 CELL_PREFIX = "sky130_fd_sc_hd__"
 ARM_A_PREFIX = "u_puf.u_core.g_ro_bank"
 
-# The 2x2 claim in info.yaml, in microns. Checked against DIEAREA, not assumed.
 TILE_2X2_UM = (334.88, 225.76)
 
-# A standard Tiny Tapeout tile, from the same comment. Used only to express the
-# die as a tile count. Nothing downstream depends on it.
 TT_TILE_UM = (160.0, 100.0)
 
-# Masters whose area a re-placement can take back. Everything else stays.
 RECLAIMABLE = ("decap", "fill")
 
 CLASSES = ("arma_ring", "armb_macro", "decap", "diode", "fill", "logic", "tap")
 
 
-# ------------------------------------------------------------------ helpers
-
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -105,9 +38,6 @@ def sha256_file(path):
 
 
 def unescape(name):
-    """The DEF escapes bracket characters one at a time, `g_ro_bank\\[0\\]`.
-    The netlist escapes the whole identifier with a single leading backslash.
-    Two conventions out of one flow. Drop the backslashes and they agree."""
     return name.replace("\\", "")
 
 
@@ -127,8 +57,6 @@ class Results(object):
     def failed(self):
         return [r["id"] for r in self.rows if not r["pass"]]
 
-
-# ------------------------------------------------------------------ parsing
 
 Component = collections.namedtuple("Component", "inst master x y orient")
 Row = collections.namedtuple("Row", "name site x y orient nsites step")
@@ -172,9 +100,6 @@ class Design(object):
 
 
 def parse_def(text):
-    """Read the parts of a DEF this needs. Not a general reader: it wants
-    UNITS, DIEAREA, ROW and COMPONENTS, and it refuses a file missing any of
-    them instead of carrying on with a default."""
     mu = UNITS_RE.search(text)
     if not mu:
         raise ValueError("no UNITS DISTANCE MICRONS line")
@@ -202,8 +127,6 @@ LEF_SIZE_RE = re.compile(r"SIZE\s+([\d.]+)\s+BY\s+([\d.]+)\s*;")
 
 
 def parse_macro_lef(text):
-    """Only the SIZE of every MACRO block. The rest is pins and obstructions
-    and nothing here needs them."""
     out = {}
     for name, body in LEF_MACRO_RE.findall(text):
         m = LEF_SIZE_RE.search(body)
@@ -217,10 +140,6 @@ NL_INST_RE = re.compile(
 
 
 def parse_netlist_arms(text):
-    """Arm A ring composition and Arm B macro instances from the gate-level
-    netlist. The netlist is a second opinion on the DEF, written by the same
-    flow into a different file under a different escaping convention. Where
-    they disagree that is a check, never a merge."""
     rings = collections.defaultdict(collections.Counter)
     macros = []
     ring_re = re.compile(re.escape(ARM_A_PREFIX) + r"\[(\d+)\]")
@@ -242,15 +161,7 @@ def parse_positions(text):
                   for l in lines[1:]]
 
 
-# ------------------------------------------------- widths from the placement
-
 def recover_widths(design):
-    """Cell width from abutment. Returns (widths, ambiguous).
-
-    Macros are excluded. They are not on rows, they are taller than a row, and
-    the distance from a macro's origin to the next thing along is not its
-    width. Their size comes from the LEF.
-    """
     byrow = collections.defaultdict(list)
     for c in design.cells:
         byrow[c.y].append((c.x, c.master))
@@ -266,12 +177,6 @@ def recover_widths(design):
 
 
 def classify(master, inst):
-    """One class per component, and the classes do not overlap.
-
-    Order matters. The physical tests are on the master and the Arm A test is
-    on the instance name; a filler is never inside a ring, so the physical
-    tests run first and the name test only ever sees real logic.
-    """
     if master == MACRO_MASTER:
         return "armb_macro"
     base = master[len(CELL_PREFIX):] if master.startswith(CELL_PREFIX) \
@@ -286,7 +191,6 @@ def classify(master, inst):
 
 
 def def_ring_composition(design):
-    """The same ring table the netlist gives, built from the DEF instead."""
     rings = collections.defaultdict(collections.Counter)
     ring_re = re.compile(re.escape(ARM_A_PREFIX) + r"\[(\d+)\]")
     for c in design.cells:
@@ -299,8 +203,6 @@ def def_ring_composition(design):
     return rings
 
 
-# -------------------------------------------------------------- the budget
-
 def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
                  nl_rings, nl_macros, positions, classifier=classify):
     res = Results()
@@ -308,7 +210,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
     dbu = float(u)
     rh = design.row_height
 
-    # ---------------------------------------------------------- parse level
     res.add("T01", "component count agrees with the DEF header and metrics",
             len(design.comps) == declared
             == metrics.get("design__instance__count"),
@@ -326,7 +227,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
             len(design.macros) == len(nl_macros),
             "%d in DEF, %d in netlist" % (len(design.macros), len(nl_macros)))
 
-    # ------------------------------------------------------------- geometry
     offrow = [c for c in design.cells if c.y not in design.row_ys]
     res.add("T04", "every standard cell sits on a declared row",
             not offrow, "%d off-row: %s"
@@ -345,9 +245,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
     res.add("T05", "every standard cell is aligned to its row's site grid",
             misaligned == 0, "%d off the grid" % misaligned)
 
-    # T06 is three statements of one property. A width that is ambiguous is a
-    # row that does not pack; a row that does not pack has the wrong area. No
-    # planted fault can separate them, so they are one check with one message.
     byrow = collections.defaultdict(list)
     for c in design.onrow:
         byrow[c.y].append((c.x, c.master))
@@ -378,7 +275,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
             not faults, "%d fault(s): %s"
             % (len(faults), "; ".join(faults[:3]) or "none"))
 
-    # ---------------------------------------------------------- the macros
     msize = macro_size.get(MACRO_MASTER)
     res.add("T07", "the macro LEF declares the 60 x 40 um cell info.yaml sizes",
             msize is not None and abs(msize[0] - 60.0) < 1e-9
@@ -422,7 +318,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
             and abs(die_um[1] - TILE_2X2_UM[1]) < 1e-6,
             "%.2f x %.2f um" % die_um)
 
-    # ------------------------------------------------------------- the area
     n_by_class = collections.Counter()
     a_by_class = collections.Counter()
     for c in design.comps:
@@ -437,16 +332,12 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
             "%.1f here, %s in metrics"
             % (total_a, metrics.get("design__instance__area")))
 
-    # T13 cannot be tripped by any input file: classify returns a name from
-    # CLASSES for every master it is given. It guards the classifier, so the
-    # selftest trips it from the other side, by patching classify itself.
     res.add("T13", "the classes partition every component exactly once",
             sum(n_by_class.values()) == len(design.comps)
             and set(n_by_class) <= set(CLASSES),
             "%d of %d in %s" % (sum(n_by_class.values()), len(design.comps),
                                 ",".join(sorted(n_by_class))))
 
-    # --------------------------------------------------------- the two arms
     def_rings = def_ring_composition(design)
     same = (set(def_rings) == set(nl_rings)
             and all(def_rings[k] == nl_rings[k] for k in def_rings))
@@ -481,7 +372,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
             % (len(mxs), len(mys),
                [p / dbu for p in pitch_x], [p / dbu for p in pitch_y]))
 
-    # ------------------------------------------------------------ reporting
     free_dbu = sum(a_by_class[k] for k in RECLAIMABLE)
     held_dbu = onrow_area - free_dbu
     band_sites = max(r.nsites for r in design.rows)
@@ -510,21 +400,6 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
     die_area = (x1 - x0) * (y1 - y0)
     macro_right = max((m.x + mw for m in ms), default=0)
 
-    # The die is not rows plus macros. What is left over is the channel the
-    # 48 um macro pitch leaves under a 40 um macro, plus the margin between
-    # the outermost row or macro and the die edge.
-    #
-    # The macro block's bounding box is a construction, not an object, and a
-    # row can run straight through it. One does: ROW_22 sits in the 8 um gap
-    # between the second and third rows of macros and crosses the whole
-    # block, 240.0 by 2.72 um. Charging that area to the channel and to the
-    # rows at once counts it twice, which is what the first version of this
-    # did, so the overlap is measured and subtracted.
-    #
-    # The margin is a residual and cannot be anything else, so the four
-    # figures adding to the die is true by construction and is not evidence.
-    # What makes the split real is T09, which requires that no macro overlaps
-    # any row, and this number being reported rather than assumed zero.
     block = (min(m.x for m in ms), min(m.y for m in ms),
              macro_right, max(m.y for m in ms) + mh) if ms else (0, 0, 0, 0)
     block_area = (block[2] - block[0]) * (block[3] - block[1])
@@ -598,18 +473,10 @@ def build_budget(design, widths, ambiguous, macro_size, declared, metrics,
     return budget, res
 
 
-# ------------------------------------------------------------------ fixture
-
-# A miniature of the real design rather than a toy: the real site width, the
-# real row height, the real die, the real 4x4 macro grid at the real pitch,
-# and four rows in the strip beside it. Every check that is a statement about
-# this design's shape can therefore be exercised, and nothing has to be
-# excused on the grounds that the fixture is not the real thing.
-
 FX_UNITS = 1000
 FX_SITE = 460
 FX_RH = 2720
-FX_SITES = 24                       # 24 * 460 = 11040 dbu a row
+FX_SITES = 24
 FX_ROW_Y = [2720, 5440, 8160, 10880]
 FX_ROW_X = 245640
 FX_MACRO_X = [3220, 63220, 123220, 183220]
@@ -624,13 +491,8 @@ def _cell(name, base):
 
 
 def fixture_rows():
-    """Four rows, each exactly 11040 dbu wide. Every master abuts something to
-    its right somewhere, or its width could not be recovered at all."""
     inv, nand, buf = "inv_1", "nand2_1", "buf_1"
     dec, fil, dio, tap = "decap_3", "fill_2", "diode_2", "tapvpwrvgnd_1"
-    # The buffer sits in the middle rather than at the end. It is the only
-    # buf_1 in the fixture, and a master that ends a row and appears nowhere
-    # else abuts nothing, so its width could never be recovered.
     ring = [("%s[0].u_ro.u_nand" % ARM_A_PREFIX, nand)]
     ring += [("%s[0].u_ro.g_inv[%d].u_inv" % (ARM_A_PREFIX, i), inv)
              for i in range(1, 4)]
@@ -713,10 +575,6 @@ FIXTURE_POS = "ro,x_um,y_um,ncells,ring_cap_fF\n0,250.0,3.0,8,10.00\n"
 
 
 def fixture_metrics(deftext, leftext):
-    """What metrics.json would say about this fixture, worked out the long way
-    so the fixture cannot quietly disagree with itself. Faults that change the
-    DEF or the LEF call this again, which is what keeps T01 and T12 clean while
-    some other check is the one under test."""
     design, _ = parse_def(deftext)
     widths, _ = recover_widths(design)
     size = parse_macro_lef(leftext)[MACRO_MASTER]
@@ -741,8 +599,6 @@ def run_fixture(deftext, leftext, nltext, postext, metrics,
                         parse_positions(postext), classifier=classifier)
 
 
-# ------------------------------------------------------------------- faults
-
 def _renumber(deftext):
     n = len(re.findall(r"^    - ", deftext, re.M))
     return re.sub(r"^COMPONENTS \d+ ;$", "COMPONENTS %d ;" % n, deftext,
@@ -756,8 +612,6 @@ def f_count(d, l, n, p, m, c):
 
 
 def f_foreign_master(d, l, n, p, m, c):
-    # A master from somewhere that is not the sky130 hd library. It keeps its
-    # neighbours, so its width is still recovered and the row still packs.
     return (d.replace("FILLER_3_0 sky130_fd_sc_hd__decap_3",
                       "FILLER_3_0 acme_hd__decap_3", 1), l, n, p, m, c)
 
@@ -768,7 +622,6 @@ def f_netlist_macro(d, l, n, p, m, c):
 
 
 def f_offrow(d, l, n, p, m, c):
-    # A cell parked between the rows and the macro band. It breaks no row.
     extra = d.replace("END COMPONENTS",
                       "    - STRAY_1 %sfill_2 + PLACED ( %d 15000 ) N ;\n"
                       "END COMPONENTS" % (CELL_PREFIX, FX_ROW_X))
@@ -777,8 +630,6 @@ def f_offrow(d, l, n, p, m, c):
 
 
 def f_site_grid(d, l, n, p, m, c):
-    # Same span, finer site. 24 x 460 becomes 30 x 368, so the row area is
-    # untouched and every cell is suddenly off the grid.
     return (d.replace("ROW ROW_1 unithd %d 5440 N DO 24 BY 1 STEP 460 0 ;"
                       % FX_ROW_X,
                       "ROW ROW_1 unithd %d 5440 N DO 30 BY 1 STEP 368 0 ;"
@@ -792,15 +643,11 @@ def f_row_short(d, l, n, p, m, c):
 
 
 def f_lef_size(d, l, n, p, m, c):
-    # Height, not width. A wider macro would also overlap its neighbour and
-    # trip T08, and a fault that trips two checks tells you nothing.
     l2 = l.replace("SIZE 60.000 BY 40.000", "SIZE 60.000 BY 41.000")
     return d, l2, n, p, fixture_metrics(d, l2), c
 
 
 def f_macro_overlap(d, l, n, p, m, c):
-    # A seventeenth macro on top of the first, in the DEF and the netlist, at
-    # a position already in the grid so the grid check still holds.
     d2 = _renumber(d.replace(
         "END COMPONENTS",
         "    - u_robx %s + FIXED ( %d %d ) N ;\nEND COMPONENTS"
@@ -811,8 +658,6 @@ def f_macro_overlap(d, l, n, p, m, c):
 
 
 def f_macro_on_row(d, l, n, p, m, c):
-    # Slide the whole array right and down until its corner lands on the rows.
-    # Moving one macro would break the grid check as well.
     d2 = d
     for i, x in enumerate(FX_MACRO_X):
         d2 = d2.replace("FIXED ( %d " % x, "FIXED ( %d " % (x + 62420))
@@ -829,7 +674,6 @@ def f_outside_die(d, l, n, p, m, c):
 
 
 def f_die_size(d, l, n, p, m, c):
-    # Bigger, not smaller. A smaller die would also push things outside it.
     return (d.replace("DIEAREA ( 0 0 ) ( 334880 225760 ) ;",
                       "DIEAREA ( 0 0 ) ( 400000 300000 ) ;", 1),
             l, n, p, m, c)
@@ -850,9 +694,6 @@ def f_classifier(d, l, n, p, m, c):
 
 
 def f_ring_shape(d, l, n, p, m, c):
-    # The composition is counted by master, not by instance name, so the
-    # fault has to change a master. One inverter in the netlist grows a drive
-    # strength the DEF never placed.
     return d, l, n.replace("%sinv_1 \\%s[0].u_ro.g_inv[6]"
                            % (CELL_PREFIX, ARM_A_PREFIX),
                            "%sinv_2 \\%s[0].u_ro.g_inv[6]"
@@ -864,8 +705,6 @@ def f_positions(d, l, n, p, m, c):
 
 
 def f_macro_grid(d, l, n, p, m, c):
-    # One macro nudged off the lattice. It overlaps nothing and stays on no
-    # row, so the grid check is the only thing that can see it.
     return (d.replace("u_rob15 %s + FIXED ( %d %d )"
                       % (MACRO_MASTER, FX_MACRO_X[3], FX_MACRO_Y[3]),
                       "u_rob15 %s + FIXED ( %d %d )"
@@ -949,8 +788,6 @@ def selftest():
                       else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# ---------------------------------------------------------------------- main
 
 def load_build(build):
     paths = {

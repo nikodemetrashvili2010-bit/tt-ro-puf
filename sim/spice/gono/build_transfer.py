@@ -1,57 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Does the attacker have to fit the model on the victim?
-
-Section 6 fits a capacitance-and-resistance model to the shipped build and
-scores it leave-one-ring-out: the model that corrects ring i never saw ring i.
-That is the right way to score a corrector, and it is the wrong way to describe
-an attacker, because it still assumes the attacker got fifteen of the victim's
-sixteen frequencies from somewhere. Where would he get them? Simulating them
-needs the PDK, a SPICE deck per ring and the patience to run it. If the model
-has to be calibrated on the victim, the attack costs a full re-simulation of the
-target. If it does not, the attack costs a SPEF parser and one number.
-
-So the fit is moved off the victim entirely. Three data sets, all checked in:
-
-  A  first build, 32 rings, lumped caps    a different RTL revision, placed and
-                                           routed independently
-  B  shipped build, 16 rings, lumped caps  the victim layout, cheap model
-  C  shipped build, 16 rings, full RC      the victim layout, the model
-                                           Sections 6 and 7 actually report
-
-C is the target. A model trained on A and applied to C never sees the victim's
-frequencies and never sees the victim's parasitic model either, since A's decks
-carry one lumped capacitance per net and C's carry the extracted network. Both
-directions get run, because a result that only works one way is usually an
-accident of sample size.
-
-Then the bits, which is what the attack is about. Section 7 computes the chance
-a reader calls a bit correctly as Phi(d / sigma_pair), where d is the pair's
-routing separation. That formula quietly assumes the reader's estimate of d is
-d itself. Under transfer it is not, so the general form is used:
-
-    accuracy = Phi( sign(d_hat) * d_true / sigma_pair )
-
-with d_hat the transferred model's estimate and d_true the victim's actual
-separation. It collapses to Section 7's expression when the two agree in sign,
-which turns out to be the whole story here.
-
-Two controls, because the transfer numbers are only interesting against
-something. Shuffling the victim's capacitances between rings keeps every value
-and destroys the assignment; a model that still works after that is measuring
-nothing. And the fit is repeated on the first two, three, four rings of build A
-to see how much of somebody else's build the attacker actually needs.
-
-What this cannot show. Both builds carry the same 32-cell ring in the same PDK,
-so this is transfer across placement, routing and an RTL revision, not across
-designs. A foreign design with a different ring length has a different slope and
-the attacker would have to fit his own, which he can do by building that RTL
-himself. That is Phase A's premise and it is not tested here.
-
-Run: python3 build_transfer.py
-     python3 build_transfer.py --selftest    (planted faults, no PDK needed)
-"""
+"""Does the attacker have to fit the model on the victim?"""
 
 import argparse
 import csv
@@ -77,11 +27,10 @@ RC_CSV = os.path.join(HERE, "rc_validation.csv")
 CUR_PAR = os.path.join(CUR, "dualarm_par_out.txt")
 
 PAIRS = [(i, i + 1) for i in range(0, 16, 2)]
-SIGMA_RING = 0.062
+SIGMA_RING = 0.345
 SIGMA_PAIR = SIGMA_RING * math.sqrt(2.0)
 SEED = 20260814
 
-# Section 6 and 7.1, and the two slopes Section 5 quotes. Guards, not results.
 WANT_C_SD = 1.739
 WANT_C_LOO = 0.183
 WANT_SLOPE_A = -4.93
@@ -99,12 +48,6 @@ def demean(v):
 
 
 def predict(beta, cols, n):
-    """Model output, recentred.
-
-    The intercept is the victim's mean frequency and the attacker does not have
-    it. He does not need it either: a PUF reads differences between rings, so
-    only the shape matters and the level is removed on both sides.
-    """
     return demean([beta[0] + sum(b * col[i] for b, col in zip(beta[1:], cols))
                    for i in range(n)])
 
@@ -126,17 +69,12 @@ def signs_agree(d_hat, d_true):
     return sum(1 for x, t in zip(d_hat, d_true) if (x > 0) == (t > 0))
 
 
-# ---------------------------------------------------------------- inputs
-
 def load():
     rows_a = list(csv.DictReader(open(FIRST_CSV)))
     fa = cp.spef_features(FIRST_SPEF, 32)
     fc = cp.spef_features(CUR_SPEF, 16)
     cur_rows = list(csv.DictReader(open(os.path.join(CUR,
                                                      "dualarm_positions.csv"))))
-    # Same guard compensation.py uses. If the recomputed capacitance disagrees
-    # with the checked-in tables then the loop-net set is wrong and every number
-    # below is about different nets.
     for lbl, mine, want in (("A", [v[0] for v in fa],
                              [float(r["ring_cap_fF"]) for r in rows_a]),
                             ("C", [v[0] for v in fc],
@@ -157,16 +95,13 @@ def load():
                 bf=bf, cf=cf)
 
 
-# ---------------------------------------------------------------- the report
-
 def report(d, out=print, seed=SEED):
     fail = []
     acap, ares, af = d["acap"], d["ares"], d["af"]
     ccap, cres = d["ccap"], d["cres"]
     ca, cb, cc = cp.centred(af), cp.centred(d["bf"]), cp.centred(d["cf"])
 
-    out("Slopes. The left column is what Section 5 quotes; the right is the same")
-    out("fit on centred frequency, which is the form the transfer uses.\n")
+    out("Slopes.\n")
     out("  %-34s %12s %12s" % ("", "MHz/fF", "%/fF"))
     slopes = {}
     for lbl, cap, f, cen in (("A  first build, 32, lumped", acap, af, ca),
@@ -180,11 +115,9 @@ def report(d, out=print, seed=SEED):
         if abs(slopes[who] - want) > SLOPE_TOL:
             fail.append("build %s reads %.4f MHz/fF where Section 5 quotes %.2f"
                         % (who, slopes[who], want))
-    out("\n  A and B agree to %.2f%%, which Section 5.2 already reports. The full"
-        % (abs(slopes["A"] - slopes["B"]) / abs(slopes["A"]) * 100))
-    out("  RC build is %.1f%% steeper, and that gap is the whole difficulty: a"
-        % (abs(slopes["C"] - slopes["A"]) / abs(slopes["A"]) * 100))
-    out("  model trained on a lumped deck has never seen a distributed network.")
+    out("\n  A and B agree to %.2f%%, the full RC build is %.1f%% steeper"
+        % (abs(slopes["A"] - slopes["B"]) / abs(slopes["A"]) * 100,
+           abs(slopes["C"] - slopes["A"]) / abs(slopes["A"]) * 100))
 
     bA = cp.ols([acap], ca)
     bAr = cp.ols([acap, ares], ca)
@@ -233,25 +166,18 @@ def report(d, out=print, seed=SEED):
         out("  %-54s %7.4f%% %+8.1f%% %7.2fx"
             % (label, r, (1.0 - r / base_a) * 100.0, r / SIGMA_RING))
 
-    out("\nResistance does not travel. Its coefficient is %+.6f on A and %+.6f on"
-        % (bAr[2], bCr[2]))
-    out("C, opposite signs, so the extra it buys inside one build is that build's")
-    out("own leftovers. Capacitance alone transfers better than capacitance and")
-    out("resistance in both directions, which is the sign of a coefficient that")
-    out("means something physical next to one that does not.")
+    out("\nResistance coefficient: %+.6f on A, %+.6f on C." % (bAr[2], bCr[2]))
 
     rnd = random.Random(seed)
     shuffled = ccap[:]
     rnd.shuffle(shuffled)
     r = resid_sd(predict(bA, [shuffled], 16), cc)
-    out("\nControl. Keep every capacitance and shuffle which ring owns it, seed")
-    out("%d: the A model then leaves %.4f%%, %+.1f%% against doing nothing. The"
-        % (seed, r, (1.0 - r / base_c) * 100.0))
-    out("assignment is the information, not the distribution.")
+    out("\nControl, capacitances shuffled between rings, seed %d: leaves %.4f%%,"
+        % (seed, r))
+    out("%+.1f%% against doing nothing." % ((1.0 - r / base_c) * 100.0))
 
-    out("\nThe eight bits of the shipped build. d_true is what Section 7 reads")
-    out("off the full RC run; the rest are what a reader computes without ever")
-    out("simulating this layout.\n")
+    out("\nThe eight bits. d_true is the full RC run, the rest never simulate")
+    out("this layout.\n")
     d_true = pair_deltas(cc)
     cands = (("exact extraction and simulation, Section 7", d_true),
              ("model trained on build A, cap only",
@@ -271,9 +197,7 @@ def report(d, out=print, seed=SEED):
         out("  %-42s signs %d of 8   bits guessed %.2f of 8"
             % (label, signs_agree(dh, d_true), guessed(dh, d_true)))
 
-    out("\nHow much of somebody else's build the attacker needs. The model is fit")
-    out("on the first n rings of A in the order they appear in the CSV, then")
-    out("applied to C.\n")
+    out("\nFitted on the first n rings of A, applied to C.\n")
     out("  %6s %10s %12s %8s %10s" % ("rings", "slope", "residual", "signs",
                                       "bits"))
     for n in (2, 3, 4, 8, 16, 32):
@@ -284,29 +208,14 @@ def report(d, out=print, seed=SEED):
             % (n, b[1], resid_sd(p, cc), signs_agree(dh, d_true),
                guessed(dh, d_true)))
 
-    out("\nVerdict.")
-    out("The victim's extraction is load bearing and the victim's simulation is")
-    out("not. Shuffling which ring owns which capacitance is worse than applying")
-    out("no correction at all, so the attacker does need the target's own SPEF.")
-    out("What he does not need is a frequency from it: a slope taken from another")
-    out("build, or from two rings of another build, calls all eight bits the same")
-    out("way the full simulation does. On this pair of builds the transfer costs")
     removed_own = (1.0 - own / base_c) * 100.0
     removed_tr = (1.0 - resid_sd(predict(bA, [ccap], 16), cc) / base_c) * 100.0
-    out("%.1f points of the %.1f%% Section 6 reports, and no bits at all."
+    out("\nTransfer costs %.1f points of %.1f%% and no bits."
         % (removed_own - removed_tr, removed_own))
-    out("")
-    out("Read that as a statement about attacker cost, not about accuracy. The")
-    out("transferred model is slightly worse at reproducing the frequencies and")
-    out("exactly as good at deciding the bits, because a bit only needs the sign")
-    out("of a difference and the sign is the part that survives.")
     return fail
 
 
-# ------------------------------------------------------------------- self test
-
 def synth(n_a=32, n_c=16, slope=-5.0, drift=0.0, noise=0.0, seed=1):
-    """A pair of builds with a known slope, optionally drifted or noisy."""
     rnd = random.Random(seed)
     acap = [10.0 + 6.0 * rnd.random() for _ in range(n_a)]
     ccap = [10.0 + 6.0 * rnd.random() for _ in range(n_c)]
@@ -332,21 +241,16 @@ def selftest():
                if "model trained on build A, cap only" in ln][0]
         return int(row.split("signs")[1].split("of")[0]), float(row.split()[-3])
 
-    # A build pair with one shared slope: everything has to transfer.
     s, _ = bits(synth(), "clean")
     print("  %s a shared slope transfers all eight signs (%d of 8)"
           % ("ok   " if s == 8 else "WRONG", s))
     ok &= s == 8
 
-    # The same, with the target's slope moved 20%: still the same signs, because
-    # a scale change cannot reorder a monotone prediction.
     s, _ = bits(synth(drift=-1.0), "drift")
     print("  %s a 20%% slope error changes no sign (%d of 8)"
           % ("ok   " if s == 8 else "WRONG", s))
     ok &= s == 8
 
-    # A target whose frequencies owe nothing to capacitance: the transfer has to
-    # stop working and land near a coin.
     d = synth()
     rnd = random.Random(7)
     d["cf"] = [600.0 + rnd.gauss(0, 8.0) for _ in range(16)]
@@ -357,8 +261,6 @@ def selftest():
           % ("ok   " if s <= 6 and g < 6.5 else "WRONG", s, g))
     ok &= s <= 6 and g < 6.5
 
-    # Recentring has to make a constant capacitance offset invisible. If it
-    # does not, the attacker would need the victim's absolute level as well.
     d = synth()
     d["acap"] = [c + 5.0 for c in d["acap"]]
     s2, _ = bits(d, "offset")

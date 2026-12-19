@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-Figures for the nominal lumped-C go/no-go, regenerated from the raw data
-(par2.txt frequencies + gono_results.csv). Overwrites:
-  ro_gono.png         - (a) frequency vs extracted ring capacitance, (b) spatial map
-  armB_prediction.png - (a) per-oscillator frequency, (b) spread magnitude
-"""
+"""ro_gono.png and armB_prediction.png from par2.txt and gono_results.csv."""
 import re, os, csv, math, random
 import matplotlib
 matplotlib.use("Agg")
@@ -67,7 +62,6 @@ r_cap = pearson(f, cap)
 def fig_title(fig, s):
     fig.text(0.02, 0.95, s, ha="left", va="top", fontsize=14, fontweight="bold", color="#1a1a1a")
 
-# ---- ro_gono.png : mechanism + spatial map ----
 fig, (axL, axR) = plt.subplots(1, 2, figsize=(12.0, 5.1))
 fig.subplots_adjust(top=0.85, bottom=0.12, left=0.07, right=0.98, wspace=0.26)
 axL.axhline(f_ctrl, color=CTRL, ls=(0, (5, 4)), lw=1.6, label=f"no-parasitic control, {f_ctrl:.0f} MHz")
@@ -90,7 +84,6 @@ axR.margins(0.08)
 fig_title(fig, "Arm A: nominal lumped-C model predicts layout-dependent spread")
 fig.savefig(os.path.join(HERE, "ro_gono.png")); plt.close(fig)
 
-# ---- armB_prediction.png : (a) frequencies, (b) spread magnitude ----
 random.seed(1)
 matched = read_named(os.path.join(HERE, "macro_out.txt"), "f_b") / 1e6
 fig, (axL, axR) = plt.subplots(1, 2, figsize=(11.5, 5.0), gridspec_kw={"width_ratios": [1.5, 1]})

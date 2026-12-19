@@ -1,41 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Recover the ring oscillators from a shuttle netlist without reading a name.
-
-Yesterday's SPEF census matched a count to a count: 256 owners of eight nets
-each in one file, 256 rings in the other, and 64 owners of one net each against
-64 rings on the second target. A count agreeing with a count is not a net being
-on a ring, and the writeup said so and left the claim resting on a hand
-check of the netlist. This is the code that replaces it.
-
-The recovery is name-blind. Nets and instances are opaque keys here; nothing
-splits them, matches them or looks inside them, and no result depends on what
-any of them is called. What it uses instead is the standard cell library: each
-cell's functional view gives its pin directions and, by exhaustive
-evaluation of its own truth table, whether each input arrives at each output
-inverted. That
-turns the netlist into a signed graph, and a ring oscillator is a feedback loop
-in that graph with an odd number of inversions around it.
-
-Names enter once, afterwards, in their own step and clearly labelled: the
-author's escaped RTL paths are grouped by parent and checked against the loops
-that were already found. That check is the one that had been done by hand.
-
-Every library file is verified against `library_sources.json` before it is
-parsed, so an edited cell model cannot change an answer quietly.
-
-    python3 ring_topology.py PROJECT ...     # recover and cross-check
-    python3 ring_topology.py --json OUT ...  # the same, machine readable
-    python3 ring_topology.py --fetch-library # download the cell views
-    python3 ring_topology.py --selftest      # planted faults, no inputs
-    python3 ring_topology.py --verify-archive  # recorded numbers, no inputs
-
-PROJECT is a shuttle project directory holding <name>.v, where <name> is the
-directory's own name. GDS_CENSUS.json, SPEF_CENSUS.json, RING_CENSUS.json and
-INPUT_MANIFEST.json are read from this script's own directory when they are
-there, and the checks that need them are skipped by name when they are not.
-"""
+"""Recover the ring oscillators from a shuttle netlist without reading a name."""
 
 import argparse
 import collections
@@ -52,12 +18,6 @@ SOURCES = os.path.join(HERE, "library_sources.json")
 LIBDIR = os.path.join(HERE, "inputs", "sky130_fd_sc_hd")
 SCHEMA = "phaseA-ring-topology/1"
 
-# The cell library moved to extraction/cell_library.py on 2026-09-07.
-# Everything below that this file used to define itself - the primitive
-# table, the view parser, the truth table evaluator, the Library, the
-# fixture library and the fetcher - lives there now, unchanged apart from
-# the opaque/sequential split described in that module. Three scripts
-# wanted it and this file had reached 1641 lines carrying it alone.
 from cell_library import (          # noqa: F401  (re-exported for callers)
     A1_OUT_PINS, A1_SEQ_MARKERS, BIN, CONSTANTS, Cell, CellError, FIX,
     FIX_VIEWS, FIX_VIEW_TEXT, LIBDIR, LIBRARY_FAULTS, MAX_CELL_INPUTS, NEG,
@@ -68,8 +28,6 @@ from cell_library import (          # noqa: F401  (re-exported for callers)
 
 SCRAMBLE_SEED = 20260820
 
-# --------------------------------------------------------------------------
-# the netlist
 
 ESCAPED = r"\\\S+\s"
 IDENT = r"[A-Za-z_][\w$]*(?:\s*\[\s*\d+\s*\])?"
@@ -88,14 +46,7 @@ class Netlist(object):
 
 
 def read_netlist(path):
-    """Parse a structural gate-level Verilog netlist.
-
-    Escaped identifiers are read as one token including the backslash and up to
-    the whitespace that ends them, and then left alone. The 19 August census
-    learned this the hard way on the SPEF side: a name here can carry dots and
-    brackets and mean nothing by them, so nothing in this file splits a net
-    name for any purpose other than the labelled audit at the end.
-    """
+    """Parse a structural gate-level Verilog netlist."""
     text = strip_comments(open(path).read())
     start = text.find("module")
     if start < 0:
@@ -128,10 +79,6 @@ def read_netlist(path):
     return Netlist(head.group(1), ports, instances, assigns)
 
 
-# --------------------------------------------------------------------------
-# the signed graph, and the loops in it
-
-
 class Graph(object):
     def __init__(self):
         self.succ = collections.defaultdict(list)
@@ -145,13 +92,7 @@ class Graph(object):
 
 
 def build_graph(netlist, library, report=None):
-    """Turn instances into signed arcs between nets.
-
-    An arc exists from an input net to an output net when the cell's own truth
-    table says the output depends on that input, and it carries a parity of one
-    when the dependence is inverting. Continuous assignments join the graph as
-    non-inverting arcs, because that is what they are.
-    """
+    """Turn instances into signed arcs between nets."""
     graph = Graph()
     graph.binate = []
     unknown_pins, unmodelled, binate = [], [], graph.binate
@@ -198,12 +139,7 @@ def build_graph(netlist, library, report=None):
 
 
 def feedback_components(graph):
-    """Tarjan's strongly connected components, iterative, on the net graph.
-
-    Iterative because the litneet64 netlist is deep enough to end a recursive
-    walk on the interpreter's stack, and a recursion limit raised until it
-    stops crashing is not a result anybody should trust.
-    """
+    """Tarjan's strongly connected components, iterative, on the net graph."""
     index, low, on_stack, stack, out = {}, {}, {}, [], []
     counter = [0]
     order = sorted(graph.nodes)
@@ -250,15 +186,6 @@ def feedback_components(graph):
 
 
 def classify_loop(component, graph):
-    """Is this feedback region one simple loop, and how many inversions has it?
-
-    A ring oscillator is the easy case: every net in the region has exactly one
-    successor and one predecessor inside it, so the region is the loop.
-    Anything else -- a region where two loops share a net, or where a net
-    feeds back through several paths -- is reported as a region rather than
-    counted as a ring, which is what A.3's row means by failures being
-    classified.
-    """
     inside = set(component)
     parity, cells, out_degree, in_degree = 0, [], {}, collections.Counter()
     undefined = False
@@ -285,12 +212,7 @@ def classify_loop(component, graph):
 
 
 def external_inputs(loop, netlist, library):
-    """Nets that reach a loop's cells from outside the loop.
-
-    For a gated ring this is the enable and nothing else. It is reported rather
-    than asserted to be one, because a ring with two of them is a different
-    circuit and the number is how you would find out.
-    """
+    """Nets that reach a loop's cells from outside the loop."""
     inside = loop["members"]
     sources = set()
     for master, iname, pins in netlist.instances:
@@ -318,12 +240,7 @@ def is_path_name(name):
 
 
 def path_families(names):
-    """Group the author's escaped paths by parent path.
-
-    Same rule as the SPEF census, and the same blindness on purpose: it
-    splits on the escaped dot and groups, and never looks for a word like
-    ring or osc in a name. Everything above this line ran without it.
-    """
+    """Group the author's escaped paths by parent path."""
     groups = collections.defaultdict(set)
     for name in names:
         groups[name.rsplit(".", 1)[0]].add(name)
@@ -331,14 +248,7 @@ def path_families(names):
 
 
 def scramble_netlist(netlist):
-    """Rename every net and instance, keeping only the shape of a path name.
-
-    The control this exists for: if any result moves, something in the recovery
-    was reading a name. Paths keep their depth and their family structure so
-    the labelled audit at the end still has something to group, but no word
-    and no index survives, and the digest of the recovered topology has to
-    come out the same as on the file itself.
-    """
+    """Rename every net and instance, keeping only the shape of a path name."""
     cache = {}
 
     def rename(name):
@@ -376,12 +286,7 @@ def recover(netlist, library, report=None):
 
 
 def topology_digest(loops, netlist, library, families=None):
-    """A canonical summary that survives renaming but nothing else.
-
-    Loop count, and for each loop its length, its parity, whether it is simple,
-    the multiset of masters around it and how many nets reach it from outside.
-    No net name and no instance name goes in.
-    """
+    """A canonical summary that survives renaming but nothing else."""
     masters = {}
     for master, iname, pins in netlist.instances:
         masters[iname] = master
@@ -398,10 +303,6 @@ def topology_digest(loops, netlist, library, families=None):
         payload += json.dumps(sorted(collections.Counter(
             len(v) for v in families.values()).items()))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-# --------------------------------------------------------------------------
-# the run over one project
 
 
 class Report(object):
@@ -462,10 +363,6 @@ def recover_project(directory, library, gds=None, spef=None, rings=None,
     inst_master = masters_of(netlist)
     masters = collections.Counter(m for m, _, _ in netlist.instances)
     modelled = sum(n for m, n in masters.items() if library.get(m) is not None)
-    # A logic cell is one with a signal pin at all. The tie cell has outputs
-    # and no inputs, and both the GDS and the SPEF census count it, so a
-    # definition resting on inputs would come out sixteen short on either
-    # design and look like a parser fault rather than a definition.
     logic = sum(n for m, n in masters.items()
                 if library.get(m) is not None and library.get(m).pins)
 
@@ -560,10 +457,6 @@ def recover_project(directory, library, gds=None, spef=None, rings=None,
             placement["no loop"] += 1
         else:
             placement["split"] += 1
-    # One check and not three. Any disturbance of the name map breaks the
-    # correspondence in more than one direction at once, so three checks here
-    # would be three ways of reporting one fact, and a planted fault could not
-    # be isolated to any of them.
     report.check("the author's path families and the recovered loops "
                  "correspond one to one",
                  placement["split"] == 0 and len(claimed) == len(simple)
@@ -709,19 +602,8 @@ def run(directories, json_out=None, here=None):
     return 1 if failed else 0
 
 
-# --------------------------------------------------------------------------
-# what CI can run: the recorded numbers, without the inputs
-
-
 def verify_archive(here=None, quiet=False):
-    """Re-derive every claim that lives between the archived files.
-
-    The netlists and the cell views are not committed, so nothing here reads a
-    raw input. What it can still guarantee is narrower and worth having: a
-    number in the writeup cannot change unless a pinned file changed or this
-    goes red. Each check re-derives one recorded value from a different file
-    that recorded it independently.
-    """
+    """Re-derive every claim that lives between the archived files."""
     here = here or HERE
     report = Report("archive")
     topo = load_json("RING_TOPOLOGY.json", here)
@@ -844,20 +726,12 @@ def print_checks(report):
     print("%d checks, %d failed" % (len(report.checks), len(report.failures)))
 
 
-
 def fixture_netlist(design="tt_um_fixture", rings=5, stages=3, named=2,
                     even_ring=False, merged=False, broken=False,
                     through_xor=False, through_state=False,
                     second_enable=False, unknown_pin=False,
                     double_drive=False, unmodelled_signal=False,
                     straddle=False, extra_name=False):
-    """A small design of gated inverter rings, plus whichever fault is asked.
-
-    Shaped like the targets and not like a unit test: every ring is an odd
-    chain closed through an AND that gates it, some of its nets carry an
-    escaped RTL path and some do not, and there is a flop off to the side so
-    that a sequential cell is present without being on a loop.
-    """
     lines, body = [], []
     for r in range(rings):
         chain = stages + (1 if even_ring and r == 0 else 0)
@@ -885,9 +759,6 @@ def fixture_netlist(design="tt_um_fixture", rings=5, stages=3, named=2,
         if broken and r == rings - 1:
             tail = "dangling"
         close = nets[0].strip()
-        # Cross-coupling two rings' gates is the only way a single-driver
-        # netlist can hold a feedback region that is not one simple loop: the
-        # gate has two inputs and both of them end up inside it.
         enable = "en"
         if merged and r in (0, 1):
             enable = "r%d_n%d" % (1 - r, stages)
@@ -932,12 +803,7 @@ def fixture_netlist(design="tt_um_fixture", rings=5, stages=3, named=2,
 
 
 def write_fixture(root, design="tt_um_fixture", census=None, **kwargs):
-    """The netlist, the cell views and the four archives beside them.
-
-    The archives describe whatever the fixture built, unless `census` overrides
-    a value on purpose -- which is itself one of the faults, because a netlist
-    disagreeing with the record of it is exactly what those checks exist for.
-    """
+    """The netlist, the cell views and the four archives beside them."""
     write_fixture_library(root, **{k: v for k, v in kwargs.items()
                                    if k in LIBRARY_FAULTS})
     netlist_kwargs = {k: v for k, v in kwargs.items()
@@ -983,12 +849,6 @@ def write_fixture(root, design="tt_um_fixture", census=None, **kwargs):
         json.dump({"inputs": [{"local": "x/%s.v" % design,
                                "sha256": facts["sha256"]}]}, handle)
     return directory
-
-
-
-
-# --------------------------------------------------------------------------
-# the selftest
 
 
 def run_fixture(**kwargs):
@@ -1064,9 +924,6 @@ def selftest():
     check("the same fixture twice gives the same digest",
           strong_data["topology_digest"] == data["topology_digest"])
 
-    # The control the whole approach rests on. The recovery is handed a file in
-    # which no net or instance is called what it was called, and it has to
-    # return the same topology. If any of it were reading a name, this moves.
     check("renaming everything is already checked inside the run",
           all(ok for n, ok, _ in clean
               if n == "renaming every net and instance changes nothing"))
@@ -1190,9 +1047,6 @@ def selftest():
         f=lambda d: d["library_sources.json"]["files"][0]
         .__setitem__("url", "https://x/main/c0")) == 1)
 
-    # The rename control cannot be tripped by any input file, because a file is
-    # exactly what it is invariant to. So it is tripped from the other side, by
-    # making one step read a net name, which is the failure it exists to catch.
     original = build_graph
 
     def name_reading_graph(netlist, library, report=None):

@@ -1,36 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-Pre-silicon Stage 3: nominal lumped-C decks for dual-arm Arm A (16 ROs).
-Derived mechanically from gen_decks.py (32-RO version); only NRO, the input
-paths, and the output names differ. Arm B is not in these decks: its 16 copies
-are one sealed macro, simulated separately in ro_macro_matched.spice.
-
-Two combined decks, each with the archived dual-arm build's 16 Arm A logical
-oscillator topologies (enable NAND -> 30 inverters -> feedback, buffer on n[15]):
-
-  dualarm_ctrl.spice : NO parasitics.  All 16 ROs are topologically identical,
-                       so they MUST read the same frequency -> control.
-  dualarm_par.spice  : OpenROAD *D_NET total capacitance lumped to ground on
-                       each ring node. Spread is a nominal layout prediction.
-
-Startup: each RO uses the chip's enable topology -- the shared enable EN is
-held low (ring forced to a defined rest state), then pulsed high at t=2 ns. This
-injects an edge and favors the intended oscillation mode. (A naive
-"tie enable high + .ic kick" start lets uneven loading excite spurious higher-
-order modes that read as impossibly high frequencies, so we avoid it.)
-
-Model: the deck instantiates all 16 reconstructed oscillators and enables
-them together. They are uncoupled here (ideal shared supply, no coupling
-elements carried over), so this matches the one-at-a-time hardware protocol
-under this reduced model. Each SPEF *D_NET total is represented
-by one capacitor to ground. Distributed resistance, explicit coupling topology,
-PVT variation, mismatch, and noise are outside this experiment. What comes out
-is a pre-silicon nominal prediction; no fabricated silicon is involved.
-
-Outputs (in `--output-dir`, which defaults to this script's directory):
-dualarm_ctrl.spice, dualarm_par.spice, dualarm_positions.csv
-"""
+"""Nominal lumped-C decks for the 16 Arm A rings of the dual-arm build."""
 import argparse
 import csv
 import io
@@ -48,14 +18,6 @@ from pdk_paths import atomic_write_text, sky130_spice_paths, spice_path
 
 NRO, NINV, TAP = 16, 30, 15
 
-# PVT corners. Device corner is the SKY130 library section; temperature and supply
-# are the other two axes. The measurement threshold has to follow the supply, and
-# the transient window has to be long enough for 25 rising edges at the slowest
-# corner, or the meas statement silently returns nothing.
-#
-# These pair a device corner with nominal interconnect. Pairing ss with the max
-# SPEF and ff with the min SPEF would be the fuller job; device spread dominates
-# the frequency bound, so this establishes the bound and the RC pairing refines it.
 CORNERS = {
     "tt": dict(section="tt", temp=27,  supply=1.80, tstop_ns=80),
     "ss": dict(section="ss", temp=100, supply=1.60, tstop_ns=300),
@@ -77,7 +39,7 @@ def parse_spef(path):
                 p = line.split()
                 nm = num2name.get(p[1].lstrip("*"))
                 if nm:
-                    name2cap[nm] = float(p[2])               # picofarads
+                    name2cap[nm] = float(p[2])
     return name2cap
 
 def parse_def(path):
@@ -110,7 +72,6 @@ def cap_f(pf):
 def emit_ro(i, caps):
     p = f"x{i}_"
     L = [f"* --- RO {i} ---",
-         # nand2_1 pin order A B VGND VNB VPB VPWR Y ; A=EN(shared), B=n30, Y=n0
          f"X{i}_nand EN {p}n30 0 0 VPWR VPWR {p}n0 sky130_fd_sc_hd__nand2_1"]
     for k in range(1, NINV + 1):
         L.append(f"X{i}_inv{k} {p}n{k-1} 0 0 VPWR VPWR {p}n{k} sky130_fd_sc_hd__inv_1")

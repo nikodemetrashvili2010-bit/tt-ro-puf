@@ -1,61 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Prove every ring in a final netlist is still the ring that was designed.
-
-The go/no-go generator reconstructs each oscillator as one enable NAND,
-thirty inverters and a tap buffer, and reads the ring-net capacitances from
-the SPEF. That is only valid if the placed-and-routed netlist still has that
-ring with nothing added to the loop. Gate-level simulation cannot check it:
-an Arm A or Arm C ring is a zero-delay loop in the functional models, so
-the gate-level job never enables one. This file is the only check there is.
-
-Until 10 September 2026 it counted the cells under each ring's hierarchy by
-name and cell type, and the docstring said an inserted buffer would fail it.
-That was wrong, and it was found by planting one. The flow names a cell it
-inserts `fanout12` or `hold79` or `wire3` at the top level, not under the
-ring, so a buffer spliced into a loop never appeared in the census and the
-ring still counted 1 + 30 + 1. The check had passed in the gate on every
-push since it was written and would have passed on a broken ring. The
-two-arm netlist it was run on turns out to be clean, by the walk below, so
-nothing was lost; the check was.
-
-Now it follows the wires. From each ring's NAND output it walks net to
-next input to next output until it arrives back at the NAND, and looks at
-every load on every net it crosses. Names find the NAND and the tap; the
-loop itself is whatever is actually wired.
-
-Per ring:
-
-  T01  the ring is in the netlist (its u_nand exists)
-  T02  u_nand is a nand2_1
-  T03  the loop closes on u_nand.B after exactly thirty inverters
-  T04  every one of those inverters is an inv_1, none resized
-  T05  no instance outside the ring touches any loop net, in the loop or
-       hanging off it
-  T06  exactly one tap, u_buf, a buf_1, on a loop net
-
-Arm A rings live under u_puf.u_core.g_ro_bank[N].u_ro and Arm C rings
-under u_puf.u_core.g_armc[N].u_roc. That last name was wrong in the first
-version of this file, u_ro for both, and nothing here could have said so:
-the fixture is built from the same constant, and the only real netlist on
-disk has no Arm C. Run 76's box report happened to print an Arm C instance
-name and that is how it was caught. So the selftest now reads the two
-instance names out of ro_puf_core.v and fails if the constants drift from
-the RTL. Arm B is a sealed hardened macro and is checked by the physical
-flow, not here. --arms says which to expect: the
-frozen two-arm netlist has no Arm C and is run with A; the three-arm build
-is run with AC and a missing Arm C fails T01.
-
-    python3 verify_ring_topology.py --selftest
-    python3 verify_ring_topology.py                       # frozen, Arm A
-    python3 verify_ring_topology.py --arms AC \\
-        --netlist runs/wokwi/final/nl/*.nl.v --annotate   # in the gds job
-
---annotate prints a workflow command and exits 0 either way, the same
-arrangement as placement_fidelity.py: the rest of the run is worth having.
-Without it a broken ring is exit 1, which is what the gate wants.
-"""
+"""Prove every ring in a final netlist is still the ring that was designed."""
 
 import argparse
 import glob
@@ -89,11 +35,7 @@ CHECKS = (
 )
 
 
-# ---------------------------------------------------------------- netlist
-
-
 def parse(path):
-    """{instance: (cell, {pin: net})} and {net: [(instance, pin)]}."""
     with io.open(path, "r", encoding="utf-8", errors="replace") as fh:
         txt = re.sub(r"//.*", "", fh.read())
     insts, conns = {}, {}
@@ -107,11 +49,7 @@ def parse(path):
     return insts, conns
 
 
-# ------------------------------------------------------------------- walk
-
-
 def walk(prefix, insts, conns):
-    """Follow one ring round. Returns {check_id: [problem, ...]}."""
     probs = {cid: [] for cid, _ in CHECKS}
     nand = prefix + "u_nand"
     tapname = prefix + "u_buf"
@@ -151,7 +89,6 @@ def walk(prefix, insts, conns):
             cur = insts[inst][1].get("Y")
         elif not ring_next and len(foreign) == 1 and any(
                 o in insts[foreign[0][0]][1] for o in OUT_PINS):
-            # something was spliced into the loop: step through it
             inst = foreign[0][0]
             probs["T05"].append("%s (%s) is in the loop on %s"
                                 % (inst, insts[inst][0], cur))
@@ -202,9 +139,6 @@ def failed_checks(report):
             if lst:
                 out.setdefault(cid, []).append((label, k, lst))
     return out
-
-
-# ----------------------------------------------------------------- report
 
 
 def print_report(report, arms):
@@ -262,12 +196,7 @@ def annotation(report, arms):
     return "::%s title=%s::%s" % (kind, title.replace("::", " "), enc)
 
 
-# ---------------------------------------------------------------- fixture
-
-
 def fixture(arms=("A", "C"), n_ro=2, fault=None):
-    """A netlist in the real file's shape: rings, a tap sink each, and a
-    few unrelated cells, then one planted fault."""
     L = ["module tt_um_fixture ();"]
 
     def inst(cell, name, **pins):
@@ -384,8 +313,6 @@ def selftest():
             if not annotation(rep, ("A", "C")).startswith("::error"):
                 print("  FAIL  %s should annotate as an error" % want)
                 ok = False
-        # The names in ARMS against the RTL that makes them. This is the
-        # control that would have caught u_ro versus u_roc.
         rtl_ok = True
         if os.path.exists(CORE_RTL):
             with io.open(CORE_RTL, "r", encoding="utf-8",
@@ -394,8 +321,6 @@ def selftest():
             for key, (label, fmt) in sorted(ARMS.items()):
                 block, inst = re.match(r"u_puf\.u_core\.(\w+)\[%d\]\.(\w+)\.$",
                                        fmt).groups()
-                # the parameter list nests parentheses, #(.IDX(i)), so
-                # match to the end of the line rather than to the first )
                 pat = (r"begin\s*:\s*" + block + r"\b[\s\S]{0,400}?\bro_\w+\s*"
                        r"#\([^\n]*?\)\s*" + inst + r"\s*\(")
                 if re.search(pat, rtl):
@@ -410,7 +335,6 @@ def selftest():
             rtl_ok = False
         ok = ok and rtl_ok
 
-        # The real-input control: the frozen two-arm netlist, Arm A only.
         if os.path.exists(DEFAULT_NL):
             rep = check_netlist(DEFAULT_NL, ("A",), 16)
             clean = sum(1 for _, _, p in rep["rings"] if not any(p.values()))
@@ -424,9 +348,6 @@ def selftest():
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n  %s" % ("selftest passed" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
-
-
-# ------------------------------------------------------------------- main
 
 
 def main(argv=None):

@@ -1,30 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-First-order Monte Carlo mismatch-sensitivity study for the matched arm, v2.
+"""Monte Carlo deck for one macro ring, mismatch on, process off, 40 runs.
 
-Why v2, and what v1 got wrong: sky130's mismatch parameters are GLOBAL
-.param statements, so ngspice draws ONE value per run, shared by every
-transistor of a given model. A 16-oscillator deck therefore produced 16
-identical frequencies per run (v1 measured exactly that: within-chip sigma
-0.000, confirmed against the PDK source). The v2 approach uses the sharing
-instead of fighting it. One oscillator, mismatch switch on, process switch
-off: each run shifts all 31 in-loop nfets together and all 31 pfets
-together. Under the simplifying assumptions of equal per-stage sensitivity
-and independent device draws, the common-draw sigma gives a first-order
-independent-per-device estimate by scaling with sqrt(31):
+Every transistor gets its own draw, so the run to run spread is one ring's
+mismatch.
 
-    sigma_per_ring = sigma_common / sqrt(31)
-
-analyze_mc.py applies that approximation and builds virtual chips from the
-derived sigma. Those virtual chips are a model sanity check, not validation
-of silicon entropy, reliability, uniqueness, or attack resistance.
-One oscillator per run is also 10x faster than v1 and avoids the
-convergence crash an extreme process draw caused in v1 (died at run 17).
-
-Run: python3 ../run_ngspice.py mc_matched.spice --log mc_out.txt (~2-4 min)
-Then:      python3 analyze_mc.py mc_out.txt
+  python3 gen_mc_deck.py
+  python3 ../run_ngspice.py mc_matched.spice --log mc_out.txt
+  python3 analyze_mc.py mc_out.txt
 """
 import re, os, sys
 

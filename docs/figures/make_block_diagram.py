@@ -2,10 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-# Draws the chip block diagram (Figure 0 of the paper, also used in README).
-# With --arms 3 it draws the three-arm chip into chip_block_3arm.png, which is
-# what the README shows. The two-arm figure stays the paper's until the paper
-# is brought up to the release build.
 import sys
 import matplotlib
 matplotlib.use("Agg")

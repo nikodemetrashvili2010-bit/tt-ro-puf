@@ -258,74 +258,29 @@ jobs:
         with:
           submodules: recursive
 
-      # ttsky26d since 16 September, the shuttle this goes to. At that tag
-      # the action's librelane-version defaults to 3.0.14 instead of the
-      # 3.0.5 that built run 80. chip/FLOW_SURFACE.json records what the
-      # two versions differ in: nothing that places a cell, and the same
-      # OpenROAD, yosys and PDK pins at both.
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttsky26d
         with:
           pdk: sky130A
 
-      # Run 72 failed here and the reason was unreadable: the job log wants
-      # a signed-in session and the GDS_logs artifact wants an API token.
-      # Annotations are the one thing a signed-out reader can see, so the
-      # flow's own account of the failure goes into one. This step never
-      # fails the job; it is only here to explain a job that already has.
       - name: Why the build failed
         if: failure()
         run: python3 chip/ci_failure_report.py --run-dir runs/wokwi --annotate
 
-      # From 8 to 11 September the 512 Arm A cells went in at step 33 as
-      # PLACED, because FIRM at step 17 stops OpenROAD cutting their rows
-      # (run 74, docs/phaseG_run74.md), and legalization moved five of
-      # them (run 77, docs/phaseG_run77.md). Since 11 September they are
-      # set FIRM at step 21 from src/pdn_hook.tcl, and the flow only says
-      # what it did with that in a log nobody can read from here. So on a
-      # build that finished, read the DEF it wrote and put the answer in
-      # an annotation. Until 17 September this never failed the job: a
-      # moved cell was a result, and the gate-level test and precheck
-      # behind this job were worth having either way. Runs 80 and 83
-      # proved the hook, so from here a moved cell is a build that must
-      # not ship, and --strict makes it a red job. See
-      # docs/phaseG_checklist_review.md.
       - name: Did Arm A stay where it was put
         if: success()
         run: python3 chip/placement_fidelity.py --def "runs/wokwi/final/def/*.def" --annotate --strict
 
-      # Arm C, since 16 September, goes in the same way from the third
-      # line of src/pdn_hook.tcl, src/armc_fix.tcl, at coordinates the
-      # scored template gives rather than a frozen DEF. Run 83 held all
-      # 512. Same arrangement as Arm A: the annotation stays, and since
-      # 17 September a moved cell fails the job.
       - name: Did Arm C stay where it was put
         if: success()
         run: python3 chip/gen_armc_fix.py --verify-def "runs/wokwi/final/def/*.def" --annotate --strict
 
-      # Gate-level simulation never enables an Arm A or Arm C ring, they are
-      # zero-delay loops in the functional models, so a buffer the flow
-      # spliced into one would reach silicon unseen. This walks every loop
-      # in the netlist the GDS was cut from and says so on the run page.
-      # With --annotate the script always exits 0, so the second call,
-      # without it, is the one that turns a broken ring into a red job
-      # (since 17 September). Until 10 September the only ring check read
-      # the two-arm netlist and, it turned out, would have passed a broken
-      # ring anyway.
       - name: Are the rings still rings
         if: success()
         run: |
           python3 sim/spice/gono/verify_ring_topology.py --arms AC --netlist "runs/wokwi/final/nl/*.nl.v" --annotate
           python3 sim/spice/gono/verify_ring_topology.py --arms AC --netlist "runs/wokwi/final/nl/*.nl.v"
 
-      # Every prediction was read off one layout, run 83's, archived in
-      # dualarm/build_armc, and the shuttle gets whatever this job builds.
-      # Nothing the build reads has changed since run 83 except wording in
-      # info.yaml, so the two should be the same layout. This checks it. Run
-      # 89's only difference was Magic's per-run prefix on the macro's cells
-      # (AD_ then RS_), which the check now learns and normalises, so it runs
-      # under --strict and fails the build on a real layout change instead of
-      # only annotating one.
       - name: Is this the layout that was analysed
         if: success()
         run: python3 sim/release_identity.py --run-dir runs/wokwi --against dualarm/build_armc --annotate --strict
@@ -340,13 +295,6 @@ jobs:
   gl_test:
     needs: gds
     runs-on: ubuntu-24.04
-    # In gate-level simulation an Arm A ring is a zero-delay feedback loop.
-    # sky130 gives combinational cells no delay in either model view. test.py
-    # keeps Arm A out of these runs for that reason, so this job should finish
-    # in minutes now. The limit catches the case where something enables one
-    # anyway. Simulated time then stops advancing, so no cocotb timeout can
-    # expire, and the job would sit on a runner until GitHub's six-hour
-    # default kills it.
     timeout-minutes: 30
     steps:
       - name: checkout repo
@@ -357,12 +305,6 @@ jobs:
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttsky26d
 
-      # This job has exited 2 in about forty seconds on run 65 and again on
-      # run 71, two weeks apart, and both times the reason was in a log
-      # nobody without an account can open. Make exits 2 when it errors, so
-      # the guess is a make error rather than a failing test, and a guess is
-      # not worth having. Whatever is here when it next fails goes into an
-      # annotation, which is readable signed out.
       - name: Why the GL test failed
         if: failure()
         run: |

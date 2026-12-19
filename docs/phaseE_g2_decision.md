@@ -172,8 +172,7 @@ this decision. Being wrong about three quarters of it would.
 
 Tiles: **unchanged at four**. Nothing on the table needs a fifth, and the
 loosest option that fits leaves 63 percent of the free row area. The purchase
-question that is still open is the one in
-`docs/outreach/email_2_matt_tiles.md`: whether the free-tile coupon carries
+question that is still open is whether the free-tile coupon carries
 over to 26d or is tied to a shuttle, which decides whether three tiles or four
 have to be paid for.
 

@@ -1,126 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The placement file the flow can actually read, and the reason it holds
-only half of what G.3 step 7 asked for.
-
-Step 7 is "pin Arm A and bind the sixteen Arm C regions". `gen_armc.py`
-emitted `chip/armc_place.tcl` for it in August and left the binding line
-blank on purpose, because the command that constrains a cell group to a
-region differs between flow versions and that script had run none of them.
-`docs/phaseE_armc_build.md` says to fill it in against the flow the build
-actually uses.
-
-I went and looked at that flow. It is LibreLane, 3.0.3 in the run directory
-on this disk and 3.0.5 in CI when this was written, and the four files that
-decide every placement question are byte identical between those two tags.
-CI moved to 3.0.14 with the shuttle tag on 16 September; the same files are
-still identical and what did change is in `chip/FLOW_SURFACE.json` under
-`ci_version_change`, which P01 reads. It has no fence, no
-region and no cell-group constraint, and none of its four Tcl hooks is read
-by a placement step. So there is no line to fill in, and the 512 `place_cell`
-lines above it have nowhere to be sourced from either. The whole file is
-written against an interface this flow does not have.
-
-`chip/FLOW_SURFACE.json` is that flow's configuration surface, all 413
-variables and all 72 executed steps, taken from its own run record rather
-than from documentation. This script reads it and does two things.
-
-It emits `src/placement.cfg`, which is the file `MACRO_PLACEMENT_CFG` takes:
-one instance per line, name, x, y, orientation. That is the pinning half of
-step 7 and it works. The catch is in the step's own source: it builds its
-config from `MACRO_PLACEMENT_CFG` if that is set and from `MACROS`
-otherwise, an if/elif, so the moment this design hands the flow a cfg file
-the sixteen hardened macros stop being placed by the `MACROS` block. The
-file therefore carries all sixteen of them as well, at the coordinates
-`config.json` already gives, and a check here fails if any of them is
-dropped or moved.
-
-It emits no Arm C line at all. Arm C without a region constraint is
-standard cells handed to an unconstrained placer, which is Arm A's
-treatment, not a third one, and the region constraint turned out not to
-exist in this flow; `PLACEMENT_CFG.json` records that dead end by name.
-Since 16 September Arm C has its own hook, `src/armc_fix.tcl`, rendered
-by `chip/gen_armc_fix.py` from the scored template and sourced by the
-wrapper after this script's Arm A hook. That file is checked there (K01
-to K12), not here; what this script holds is that no Arm C line leaks
-into the Arm A hook and that the wrapper sources the three files in
-order.
-
-What this does not check is the interaction with the two steps that follow.
-`Odb.ManualMacroPlacement` runs at step 17, before `OpenROAD.CutRows` and
-`OpenROAD.TapEndcapInsertion`, so the taps go in around 512 cells that are
-already FIRM. The frozen DEF proves a legal arrangement at these exact
-coordinates exists, because it is one. It does not prove that tap insertion
-finds it from this direction. Only the build says that, and the declared
-fallback if it does not is `MANUAL_GLOBAL_PLACEMENTS`, which runs at step 33
-after global placement and sets PLACED rather than FIRM. This script renders
-that fallback too and records its hash without committing it.
-
-The build said no, on 8 September, and not for the reason expected above.
-Runs 72, 73 and 74 all died at step 32 with three Arm B macros overlapping
-endcap cells. The reason is in OpenROAD's own cutRows at the
-revision the flow pins: a row that holds any fixed standard cell is never
-cut, whatever macro crosses it (ODB-0386, "contains N placed instances and
-will not be cut"). Arm A shares 37 rows with the macro block, those rows
-ran whole through the macros, and the endcaps went in at the core edge
-inside u_rob4, u_rob8 and u_rob12. Tap insertion was never the problem;
-the row cutting before it was. FIRM at step 17 is therefore not available
-to a standard cell in this design, and the declared fallback is the
-mechanism: `MANUAL_GLOBAL_PLACEMENTS` in config.json, step 33, PLACED,
-with `PL_OPTIMIZE_MIRRORING` off so the flow does not flip the
-orientations the frozen DEF fixed. P13 holds config.json equal to the
-rendering, and chip/placement_fidelity.py reads the DEF the build writes
-and says whether the cells stayed. `src/placement.cfg` is still emitted
-and diffed as the record of the geometry; nothing reads it. See
-docs/phaseG_run74.md.
-
-The fallback held 507 of 512 on 9 September, and run 77 on the 10th
-named what took the other five: `_334_`, an and3_2 ring-enable decoder,
-standing on ring 9's inv[26], and `clkbuf_4_10_0_clk`, a clock tree
-buffer, on ring 14's inv[11]. The soft obstruction is a density penalty
-to global placement and nothing at all to legalization, so a cell the
-wires pull hard enough sits in the box anyway, and the legalizer, which
-places by area, hands it the inverter's site. A hard obstruction would
-not do either: `FP_OBSTRUCTIONS` is the only one this flow has, it is
-created before `initialize_floorplan`, and `InitFloorplan::makeRows`
-ends by cutting every row round every blockage, so the rows Arm A stands
-in would be fragmented and endcapped at every fragment. Read at the
-pinned sources on 11 September.
-
-What is left is the hook. `PDN_CFG` is a Tcl file the flow sources
-inside OpenROAD at `OpenROAD.GeneratePDN`, step 21: after the rows are
-cut (18) and the taps and endcaps are in (19), before any placement
-step, and the step writes the ODB it leaves behind. This design already
-owns that file, for its met4-only macro grid. So since 11 September
-`PDN_CFG` points at `src/pdn_hook.tcl`: source the PDN recipe
-`src/pdn_cfg.tcl`, which stays exactly the borrowed recipe
-`sim/verify_macro_provenance.py` holds it to, then source
-`src/arma_place.tcl`, which this script renders: the 512 cells at their
-DEF coordinates, FIRM. A third line, `src/armc_fix.tcl`, went in on 16
-September for Arm C. FIRM at 21 has none of FIRM at 17's problem, the
-rows are already cut, and none of PLACED at 33's, nothing later in the
-flow moves a fixed cell. `MANUAL_GLOBAL_PLACEMENTS` has to be out of
-config.json for it, because placers.py sets PLACED unconditionally at
-step 33 and would demote the lot. P13 keeps config.json clear and
-pointed at the wrapper, P15 holds the hook to the DEF, P16 holds the
-wrapper to its three lines, and the gate diffs the hook against a fresh
-rendering. What FIRM does not stop is the resizer, same as run 73 read
-it; an upsized cell with no room overlaps a fixed neighbour and
-check_placement refuses that, so the build dies at step 32 and says
-which cell. See docs/phaseG_run77.md.
-
-Usage:
-    python3 gen_placement_cfg.py --selftest
-    python3 gen_placement_cfg.py
-    python3 gen_placement_cfg.py --json /tmp/placement_cfg.json --emit /tmp/pl
-    python3 gen_placement_cfg.py --emit-fallback /tmp/fallback.json
-    python3 gen_placement_cfg.py --refresh-surface
-
-The archived answers are `PLACEMENT_CFG.json` beside this file and
-`src/placement.cfg` and `src/arma_place.tcl` under `dualarm/`. CI
-regenerates all three and diffs.
-"""
+"""The placement file the flow can read, and why it holds only half of
+what G.3 step 7 asked for. See docs/phaseG_g3_step7.md and run74, run77."""
 
 import argparse
 import collections
@@ -150,12 +32,6 @@ CFG_NAME = "placement.cfg"
 CFG_DEST = os.path.join(ROOT, "dualarm", "src", CFG_NAME)
 JSON_DEST = os.path.join(HERE, "PLACEMENT_CFG.json")
 
-# The hook, since 11 September. The file PDN_CFG names is the one Tcl
-# file this flow sources after the rows are cut and before anything is
-# placed. It is a wrapper of three source lines: the PDN recipe, which
-# stays the borrowed recipe sim/verify_macro_provenance.py holds it to,
-# then this one, which sets Arm A's 512 cells FIRM, and since 16
-# September Arm C's, which chip/gen_armc_fix.py renders and checks.
 HOOK_NAME = "arma_place.tcl"
 HOOK_DEST = os.path.join(ROOT, "dualarm", "src", HOOK_NAME)
 ARMC_HOOK_NAME = "armc_fix.tcl"
@@ -171,48 +47,28 @@ HOOK_STEP_POSITION = 21
 
 
 def source_line(name):
-    """The wrapper's lines. Relative to the file being sourced, not to
-    the working directory: the flow resolves dir:: to an absolute path
-    and sources that, and [info script] is that path while it runs."""
     return "source [file join [file dirname [info script]] %s]" % name
 
 
 WRAPPER_LINES = (source_line(PDN_RECIPE_NAME), source_line(HOOK_NAME),
                  source_line(ARMC_HOOK_NAME))
-# LEF orientation to the OpenDB name. The Tcl binding for dbOrientType
-# (src/odb/src/swig/tcl/dbenums.i at the pinned OpenROAD, typemap(in))
-# takes exactly the eight OpenDB names and raises "Unknown orientation"
-# on anything else, so a LEF name in the hook kills the build at step
-# 21. The same table placers.py uses, copied from the values.
 LEF2OA = {"N": "R0", "S": "R180", "W": "R90", "E": "R270",
           "FN": "MY", "FS": "MX", "FW": "MXR90", "FE": "MYR90"}
 HOOK_LINE_RE = re.compile(r"^arma_fix \{([^{}\s]+)\} (\d+) (\d+) "
                           r"(R0|R90|R180|R270|MY|MYR90|MX|MXR90)$")
 
-# The eight LEF orientations placers.py can translate. Anything else and
-# lef_rot_to_oa_rot asserts, which kills the build at step 17 rather than
-# reporting a bad line. Copied from the values, not the behaviour: the
-# recorded sha256 of placers.py in FLOW_SURFACE.json is what pins it.
 LEF_ORIENTS = ("N", "S", "W", "E", "FN", "FS", "FW", "FE")
 
-# placers.py rounds every coordinate to a multiple of this many database
-# units before it places anything: gridify(n, 5). A coordinate that does not
-# survive that is moved by the flow without saying so.
 GRIDIFY = 5
 
 ARM_A_RE = re.compile(r"^u_puf\.u_core\.g_ro_bank\[(\d+)\]\.u_ro\.")
 ARM_C_RE = re.compile(r"^u_puf\.u_core\.g_armc\[(\d+)\]\.u_roc\.")
 TAPLIKE = ("tapvpwrvgnd", "decap", "fill")
 
-# Masters that are not standard cells and do not stand on a row.
 MACRO_MASTER = "ro_macro_hard"
 
 
 def sha256_file(path):
-    """The bytes a checkout produces. tile_budget.py owns the rule and the
-    six chip scripts that hash files share its copy; see the header of
-    chip/hash_stability.py for why hashing the disk bytes held the gate red
-    for five pushes."""
     return tb.sha256_file(path)
 
 
@@ -222,26 +78,16 @@ def sha256_text(text):
 
 
 def unescape(name):
-    """The DEF escapes each bracket, the netlist escapes the whole
-    identifier with one leading backslash, and placers.py wants neither: it
-    calls escape_verilog_name on what it reads. Strip backslashes and let
-    the flow put its own back."""
     return name.replace("\\", "")
 
 
 def dec(value):
-    """A coordinate as an exact decimal. placers.py multiplies whatever
-    string it reads by the database units with Decimal arithmetic, so a
-    float that prints as 3.2200000000000002 becomes a different cell
-    position. Everything here goes through Decimal from the text."""
     if isinstance(value, decimal.Decimal):
         return value
     return decimal.Decimal(str(value))
 
 
 def dec_str(value):
-    """Render a Decimal the way the cfg file carries it: plain, no
-    exponent, no trailing zero padding beyond what the value needs."""
     d = dec(value).normalize()
     if d == d.to_integral_value():
         d = d.quantize(decimal.Decimal(1))
@@ -308,11 +154,6 @@ ROW_RE = re.compile(
 
 
 def read_def(path):
-    """Enough of DEF 5.8 to answer where every instance and every row is.
-
-    The component section is one statement per record but a record can wrap,
-    so the section is joined and split on the leading dash rather than read
-    line by line. Nothing here parses nets: this file is about positions."""
     with io.open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
 
@@ -344,10 +185,6 @@ def read_def(path):
     body = text[text.index("\n", start + 1):end]
 
     cells = []
-    # A record is indented before its dash, so splitting on a bare "\n-"
-    # matches nothing and hands the whole section back as one record. That
-    # parses, produces exactly one instance called "-", and every check that
-    # counts instances then passes on an empty set.
     for record in re.split(r"\n\s*-\s+", body):
         record = record.strip()
         if not record:
@@ -368,29 +205,14 @@ def read_def(path):
 
 
 def rows_at(design, y):
-    """Every row record at this y. A y can carry more than one: the strip
-    beside the macro block is its own ROW_n_5 and starts at a different x
-    from the full width rows below it."""
     return design.rows_by_y.get(y, ())
 
 
-
-# ---------------------------------------------------------------------------
-# The flow's configuration surface
-# ---------------------------------------------------------------------------
-
-# Words that would appear in the name of a variable able to hold a cell
-# inside an area. The search below runs over all 413 names and the only hit
-# is IO_EXCLUDE_PIN_REGION, which is about pins.
 AREA_WORDS = ("REGION", "FENCE", "GROUP", "GUIDE", "CLUSTER", "PARTITION")
 
-# The six variables in this flow whose names carry one of those words, and
-# what each of them actually does. They are listed one by one rather than
-# filtered out by prefix so that a seventh, in a later flow version, is
-# reported instead of absorbed.
 AREA_WORDS_ALLOWED = (
-    "IO_EXCLUDE_PIN_REGION",            # keeps IO pins out of an area
-    "CTS_SINK_CLUSTERING_ENABLE",       # clock tree sinks, not placement
+    "IO_EXCLUDE_PIN_REGION",
+    "CTS_SINK_CLUSTERING_ENABLE",
     "CTS_SINK_CLUSTERING_SIZE",
     "CTS_SINK_CLUSTERING_MAX_DIAMETER",
     "CTS_MACRO_CLUSTERING_SIZE",
@@ -420,17 +242,6 @@ def mechanism(surface, mech_id):
 
 
 def refresh_surface(run_dir=RUN_DIR, out=SURFACE_PATH):
-    """Rebuild the pinned surface from the flow's own run directory.
-
-    gds_build/ is not mirrored to the clone, so this cannot run in CI and is
-    not in the gate. It fails rather than skips when the directory is
-    missing: a mode that reports success because it found nothing to read is
-    the shape that made B07 green against an empty gate list on 31 August.
-
-    The identical_across_versions block is not rebuilt. It records what came
-    off raw.githubusercontent.com at two tags on 2026-09-06, the same way
-    extraction/INPUT_MANIFEST.json records a download, and it is carried
-    forward untouched."""
     if not os.path.isdir(run_dir):
         raise SystemExit(
             "refresh-surface needs %s and it is not here. That directory is "
@@ -468,14 +279,7 @@ def refresh_surface(run_dir=RUN_DIR, out=SURFACE_PATH):
     return fresh
 
 
-# ---------------------------------------------------------------------------
-# What goes in the file
-# ---------------------------------------------------------------------------
-
 def arm_a_cells(design):
-    """The 512 standard cells of the sixteen Arm A rings, in the order the
-    DEF lists them so that regenerating this file twice gives the same
-    bytes."""
     out = [c for c in design.cells if ARM_A_RE.match(unescape(c.inst))]
     out.sort(key=lambda c: unescape(c.inst))
     return out
@@ -486,13 +290,6 @@ def arm_c_cells(design):
 
 
 def macro_instances(config_path=CONFIG_PATH):
-    """The sixteen hardened macros, read from the same config.json the
-    build reads, with the coordinates kept as text.
-
-    parse_float=Decimal matters. json.load turns 3.22 into a float that is
-    not 3.22, and placers.py multiplies the string it is given by 1000
-    using Decimal arithmetic, so a rendered float would place the macro
-    somewhere else."""
     with io.open(config_path, encoding="utf-8") as fh:
         config = json.load(fh, parse_float=decimal.Decimal)
     out = []
@@ -515,10 +312,6 @@ def macro_instances(config_path=CONFIG_PATH):
 
 
 def cfg_rows(design, config_path=CONFIG_PATH):
-    """Every line the cfg file will carry, macros first and then Arm A.
-
-    Macros first because that is the order the MACROS block would have
-    produced them in, and this file is standing in for it."""
     rows = []
     macros, config = macro_instances(config_path)
     for m in macros:
@@ -548,25 +341,6 @@ def cfg_rows(design, config_path=CONFIG_PATH):
 
 
 def soft_obstruction(design):
-    """The one rectangle global placement is kept out of, in microns.
-
-    Run 75 on 8 September placed Arm A at step 33 and detailed placement
-    moved 448 of the 512 cells, because global placement had already put
-    other cells on those sites. PL_SOFT_OBSTRUCTIONS is a blockage the
-    initial placer honours and legalization ignores (gpl placerBase.cpp
-    line 1264 blocks every blockage's sites; dpl Grid.cpp line 194 and
-    dbToOpendp.cpp line 163 skip soft ones, all at the revision the flow
-    pins), so with Arm A's footprint soft-blocked the sites are empty when
-    step 33 arrives and step 34 has nothing to move.
-
-    The rectangle is every pinned cell's footprint, edges on the site and
-    row grid: left of the leftmost cell, right of the rightmost cell's
-    far edge, bottom of the lowest row, top of the highest. Widths come
-    from tile_budget.recover_widths, abutment in the frozen DEF, the same
-    place T06 gets them.
-
-    Derived from the DEF's own cells and not from the emitted rows, so a
-    fault in what is emitted (P05's) does not move the box as well."""
     widths, _ = tb.recover_widths(design)
     arma = arm_a_cells(design)
     units = design.units
@@ -578,12 +352,6 @@ def soft_obstruction(design):
 
 
 def render_cfg(rows):
-    """The MACRO_PLACEMENT_CFG format: instance, x, y, orientation, one per
-    line, whitespace separated, # starts a comment.
-
-    placers.py splits on '#' before it splits on whitespace, so the header
-    is safe. It also exits 1 naming any instance it cannot find, which is
-    the line in the build log that says the pinning took."""
     out = [
         "# SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili",
         "# SPDX-License-Identifier: Apache-2.0",
@@ -619,17 +387,6 @@ def render_cfg(rows):
 
 
 def render_fallback(rows):
-    """MANUAL_GLOBAL_PLACEMENTS, the declared fallback, as the JSON
-    fragment that would go into config.json.
-
-    Only the Arm A half. The macros keep their MACROS placement in this
-    arrangement, which is the reason it is worth having: it changes one
-    thing instead of two. It buys that at the price of PLACED instead of
-    FIRM, so detailed placement is allowed to move a cell and only says by
-    how much afterwards.
-
-    Not committed. Its hash is recorded so that the thing being offered as
-    a fallback is a specific file and not a sentence."""
     body = collections.OrderedDict()
     for r in rows:
         if r["kind"] != "arm_a":
@@ -643,16 +400,6 @@ def render_fallback(rows):
 
 
 def render_hook(rows):
-    """src/arma_place.tcl: the 512 Arm A cells set FIRM inside OpenROAD at
-    the PDN step, one proc call per cell.
-
-    Coordinates in database units straight off the DEF, so nothing is
-    multiplied. Names as the DEF spells them, a backslash before each
-    bracket, which is what the ODB holds; braced so Tcl passes them
-    through untouched. Orientations as OpenDB names. The proc refuses a
-    name it cannot find and a cell that is already fixed, and the file
-    ends by refusing any count but the full one, so a partial placement
-    cannot pass as a quiet success in a log nobody reads."""
     arma = [r for r in rows if r["kind"] == "arm_a"]
     out = [
         "# SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili",
@@ -713,10 +460,6 @@ def render_hook(rows):
 
 
 def parse_hook(text):
-    """What the hook file on disk asks for, read back without render_hook:
-    {DEF-spelled name: (x_dbu, y_dbu, oa_orient)}, the status the proc
-    sets, the count the file refuses to finish without, and every line
-    that looks like a placement but does not parse."""
     entries = collections.OrderedDict()
     bad = []
     for line in text.splitlines():
@@ -738,10 +481,6 @@ def parse_hook(text):
     return entries, status, guard, bad
 
 
-# ---------------------------------------------------------------------------
-# Checks
-# ---------------------------------------------------------------------------
-
 class Checks(object):
     def __init__(self):
         self.rows = []
@@ -755,14 +494,6 @@ class Checks(object):
 
 
 def row_for(design, cell):
-    """The row a cell stands on, or None.
-
-    This asks where the origin lands, not where the cell ends, because no
-    cell width is recovered here. Whether the placement is legal end to end
-    is tile_budget.py's T06, which checks width consistency, row packing and
-    row area as the one property they are, for the whole die. Repeating it
-    here bought nothing and cost a planted fault that shrank the recovered
-    width instead of showing up as an overlap."""
     for r in rows_at(design, cell.y):
         if r.x <= cell.x < r.x_end:
             return r
@@ -775,7 +506,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
     ck = Checks()
     units = design.units
 
-    # -- P01 ---------------------------------------------------------------
     flow = surface.get("flow", {})
     same = surface.get("identical_across_versions", {})
     files = same.get("files", {})
@@ -783,13 +513,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
             "librelane/scripts/odbpy/placers.py")
     have_all = all(f in files for f in need)
     tags = same.get("tags") or []
-    # Since 2026-09-16 CI hardens on a newer LibreLane than the one the
-    # two-tag record was made for. When the surface carries a
-    # ci_version_change block it has to name the version CI actually
-    # runs, hold the three files that place a cell identical across the
-    # move, and give every file that did change a hash at each end and a
-    # reason read from the diff. A version bump nobody looked at is what
-    # this refuses.
     change = surface.get("ci_version_change") or {}
     moved = bool(change)
     change_ok = True
@@ -826,7 +549,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
                   len(change.get("identical") or {}),
                   len(change.get("differs") or {}))) if moved else ""))
 
-    # -- P02 ---------------------------------------------------------------
     hits = area_variable_hits(surface)
     unexpected = [h for h in hits if h not in AREA_WORDS_ALLOWED]
     recorded = surface.get("region_binding", {})
@@ -838,7 +560,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(hits), surface.get("variable_count", 0),
               ", ".join(hits) if hits else "none"))
 
-    # -- P03 ---------------------------------------------------------------
     hooks = surface.get("tcl_hooks", {})
     uses_place_cell = "place_cell" in tcl_text
     ok = (hooks.get("reaches_a_placement_step") is False
@@ -848,7 +569,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            "step: %s" % (uses_place_cell,
                          hooks.get("reaches_a_placement_step")))
 
-    # -- P04 ---------------------------------------------------------------
     mech = mechanism(surface, "MACRO_PLACEMENT_CFG") or {}
     declared, _ = macro_instances_from_config(config)
     emitted = {r["inst"]: r for r in rows if r["kind"] == "macro"}
@@ -867,7 +587,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(declared), len(emitted), len(moved),
               ": " + ", ".join(moved[:4]) if moved else ""))
 
-    # -- P05 ---------------------------------------------------------------
     arma = arm_a_cells(design)
     emitted_a = [r for r in rows if r["kind"] == "arm_a"]
     seen = collections.Counter(r["inst"] for r in emitted_a)
@@ -889,7 +608,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            ok, "%d in the DEF, %d emitted, %d duplicated, %d moved"
            % (len(arma), len(emitted_a), len(dupes), len(wrong)))
 
-    # -- P06 ---------------------------------------------------------------
     off = []
     for r in rows:
         for axis in ("x", "y"):
@@ -902,7 +620,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(off), 2 * len(rows), GRIDIFY,
               ": " + ", ".join(off[:4]) if off else ""))
 
-    # -- P07 ---------------------------------------------------------------
     from_inputs = set(c.orient for c in arma)
     from_inputs |= set(d["orient"] for d in declared)
     bad = sorted(o for o in from_inputs if o not in LEF_ORIENTS)
@@ -912,7 +629,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(from_inputs), len(bad),
               ": " + ", ".join(bad) if bad else ""))
 
-    # -- P08 ---------------------------------------------------------------
     escaped = [r["inst"] for r in rows if "\\" in r["inst"]]
     roundtrip = []
     for c in arma:
@@ -925,7 +641,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            "them", ok, "%d names carry a backslash, %d fail the round trip"
            % (len(escaped), len(roundtrip)))
 
-    # -- P09 ---------------------------------------------------------------
     offrow = [unescape(c.inst) for c in arma if row_for(design, c) is None]
     ok = not offrow
     ck.add("P09", "every pinned cell stands on a row of the frozen DEF, "
@@ -933,7 +648,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(offrow), len(arma),
               ": " + ", ".join(offrow[:3]) if offrow else ""))
 
-    # -- P10 ---------------------------------------------------------------
     offgrid = []
     for c in arma:
         r = row_for(design, c)
@@ -944,7 +658,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            ok, "%d off the grid, site %d dbu"
            % (len(offgrid), design.rows[0].step))
 
-    # -- P11 ---------------------------------------------------------------
     armc_emitted = [r for r in rows if ARM_C_RE.match(r["inst"])]
     named = (surface.get("region_binding", {}).get("conclusion") or "")
     ok = (not armc_emitted
@@ -955,22 +668,11 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            ok, "%d Arm C lines, %d regions on record, conclusion recorded: "
            "%s" % (len(armc_emitted), len(regions), bool(named)))
 
-    # -- P12 ---------------------------------------------------------------
     ok = fallback_text == fallback_again and fallback_text.strip() != ""
     ck.add("P12", "the declared fallback renders the same bytes twice",
            ok, "%d bytes, stable: %s"
            % (len(fallback_text), fallback_text == fallback_again))
 
-    # -- P13 ---------------------------------------------------------------
-    # From 8 to 11 September config.json carried the rendering itself,
-    # under MANUAL_GLOBAL_PLACEMENTS, and this check held it equal. Since
-    # 11 September the placement is the hook's and config.json has to
-    # stay clear of both older mechanisms: MANUAL_GLOBAL_PLACEMENTS at
-    # step 33 sets PLACED unconditionally (placers.py) and would demote
-    # the FIRM the hook set at 21; MACRO_PLACEMENT_CFG at step 17 would
-    # pin before the rows are cut. Mirroring has to stay off or dpl.tcl
-    # flips the orientations the frozen DEF fixed, and PDN_CFG has to
-    # point at the file that sources the hook or nothing sources it.
     mgp = config.get("MANUAL_GLOBAL_PLACEMENTS") is not None
     cfg_wired = "MACRO_PLACEMENT_CFG" in config
     mirror = config.get("PL_OPTIMIZE_MIRRORING")
@@ -985,11 +687,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
               "wired" if cfg_wired else "absent", mirror,
               PDN_CFG_KEY, pdn))
 
-    # -- P14 ---------------------------------------------------------------
-    # The soft obstruction in config.json is the derived one: a single
-    # rectangle, equal to the footprint to the micron, with every pinned
-    # cell inside it. A box typed by hand, or one that stopped covering a
-    # cell after a coordinate changed, is the intruder problem back.
     box = soft_obstruction(design)
     have_box = config.get("PL_SOFT_OBSTRUCTIONS") or []
     one = len(have_box) == 1 and len(have_box[0]) == 4
@@ -1008,14 +705,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(have_box), [dec_str(v) for v in box],
               "matches" if same else "differs", len(outside)))
 
-    # -- P15 ---------------------------------------------------------------
-    # The hook file on disk against the frozen DEF, read back by its own
-    # parser and not by the renderer: every Arm A cell once, spelled as
-    # the DEF spells it, at the DEF's coordinate in database units, with
-    # the DEF's orientation under its OpenDB name; nothing else placed;
-    # the proc sets FIRM; the guard at the end wants all of them. An
-    # orientation the flow cannot translate is P07's and is not judged
-    # here, or one fault would trip two checks.
     entries, status, guard, badlines = parse_hook(hook_text)
     want = {}
     for c in arma:
@@ -1034,15 +723,6 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
            % (len(want), len(entries), len(missing), len(extra),
               len(moved), len(badlines), status, guard))
 
-    # -- P16 ---------------------------------------------------------------
-    # The wrapper PDN_CFG names is exactly three live lines in this order:
-    # the PDN recipe, the Arm A hook, the Arm C hook, each by the path of
-    # the file being sourced rather than the working directory, because
-    # the flow sources the PDN file by absolute path from wherever it
-    # happens to be running. Anything else live in it is a directive the
-    # borrowed recipe does not carry, and the recipe itself is held equal
-    # to array/pdn_cfg.tcl elsewhere. gen_armc_fix.py's K10 reads the
-    # same three lines from its side.
     live = tuple(l.strip() for l in pdn_text.splitlines()
                  if l.strip() and not l.strip().startswith("#"))
     ok = live == WRAPPER_LINES
@@ -1057,16 +737,10 @@ def run_checks(design, surface, rows, config, tcl_text, regions,
 
 
 def re_escape_brackets(name):
-    """Put back the escaping the DEF uses: a backslash before each bracket.
-    The netlist escapes the whole identifier instead, and mixing the two up
-    is what cost a day in Phase E."""
     return name.replace("[", "\\[").replace("]", "\\]")
 
 
 def macro_instances_from_config(config):
-    """Same as macro_instances but from an already loaded config, so the
-    checks do not read the file a second time and disagree with the
-    emitter about what it said."""
     out = []
     macros = config.get("MACROS") or {}
     for module in sorted(macros):
@@ -1081,10 +755,6 @@ def macro_instances_from_config(config):
                         "orient": data.get("orientation")})
     return out, config
 
-
-# ---------------------------------------------------------------------------
-# Fixture and planted faults
-# ---------------------------------------------------------------------------
 
 FIXTURE_CONFIG = {
     "MACROS": {
@@ -1146,19 +816,12 @@ FIXTURE_WRAPPER = ("# fixture wrapper\n"
                    + WRAPPER_LINES[1] + "\n"
                    + WRAPPER_LINES[2] + "\n")
 
-W = 1380          # the one cell width the fixture uses
-STEP = 460        # site
-RH = 2720         # row height
+W = 1380
+STEP = 460
+RH = 2720
 
 
 def fixture_design():
-    """Two rows, two Arm A rings of three cells each, one neighbour per row
-    that is not Arm A, and a gap in the second row so that a cell can be
-    moved off the site grid without also being moved into another cell.
-
-    P05 counts 512 on the real design and len(arma) here; that exemption is
-    by name in run_checks, the same way ARMC_REGIONS.json's A01 and A11 are
-    excused on their fixture."""
     rows = [Row("R0", "unithd", 0, 0, "N", 20, STEP),
             Row("R1", "unithd", 0, RH, "FS", 20, STEP),
             Row("R2", "unithd", 0, 2 * RH, "N", 20, STEP)]
@@ -1172,12 +835,6 @@ def fixture_design():
                           orient, "PLACED"))
     cells.append(Cell("u_other0", "cellA", 3 * W, 0, "N", "PLACED"))
     cells.append(Cell("u_other1", "cellA", 4 * W, RH, "FS", "PLACED"))
-    # A third row, packed edge to edge and holding no Arm A cell. The width
-    # recovery takes the smallest abutment a master is ever seen at, so
-    # without a row a fault cannot reach, moving one cell to make it overlap
-    # its neighbour shrinks the recovered width instead and the overlap
-    # check never fires. That is what the first version of the P09 fault
-    # did.
     for k in range(4):
         cells.append(Cell("u_clean%d" % k, "cellA", k * W, 2 * RH, "N",
                           "PLACED"))
@@ -1185,8 +842,6 @@ def fixture_design():
 
 
 def fixture_bundle(config=None):
-    """Everything run_checks wants, built from scratch so a fault applied to
-    one bundle cannot leak into the next."""
     import tempfile
     design = fixture_design()
     cfg = json.loads(json.dumps(config or FIXTURE_CONFIG))
@@ -1211,12 +866,6 @@ def fixture_bundle(config=None):
 
 
 def sync_fallback_into_config(b):
-    """The fixture's config.json in the shape the real one has: the box,
-    mirroring off, the PDN file wired, and neither of the two retired
-    placement keys. From 8 to 11 September this put the fallback
-    rendering into the config for P13 to hold; now P13 wants it absent.
-    Called after every rebuild as well, so a design-side fault that moves
-    a cell and re-renders does not also read as a config fault."""
     b["config_raw"].pop("MANUAL_GLOBAL_PLACEMENTS", None)
     b["config_raw"]["PL_OPTIMIZE_MIRRORING"] = False
     b["config_raw"]["PL_SOFT_OBSTRUCTIONS"] = [
@@ -1239,10 +888,6 @@ def _arm_a_row(b, index=1):
 
 
 def rebuild(b):
-    """Re-derive the emitted rows and the widths after a fault has moved
-    something in the design. Without this every design-side fault also
-    reads as P05, because the file would still be carrying the old
-    coordinate and that is a different fault entirely."""
     import tempfile
     fd, path = tempfile.mkstemp(suffix=".json")
     os.close(fd)
@@ -1313,8 +958,6 @@ def f08_a_name_keeps_its_escaping(b):
 
 
 def f09_a_pinned_cell_sits_between_two_rows(b):
-    """Half a row height up, which is not a row and is still a multiple of
-    the flow's rounding step, so it is P09 that fires and not P06."""
     for c in b["design"].cells:
         if c.inst.endswith("g_inv\\[1\\].u_inv") and c.y == 0:
             c.y += RH // 2
@@ -1342,8 +985,6 @@ def f12_the_fallback_does_not_regenerate(b):
 
 
 def f13_manual_global_placements_left_in(b):
-    """The retired rendering back in config.json, exactly as it was from
-    8 to 11 September. Step 33 would set every cell PLACED again."""
     b["config"]["MANUAL_GLOBAL_PLACEMENTS"] = json.loads(
         b["fallback"], parse_float=decimal.Decimal)[
         "MANUAL_GLOBAL_PLACEMENTS"]
@@ -1373,8 +1014,6 @@ def f15_a_hook_coordinate_moves(b):
 
 
 def f15_a_hook_name_escaped_the_netlist_way(b):
-    """One leading backslash for the whole identifier, which is the
-    netlist's spelling and not the ODB's; findInst would return NULL."""
     line = _first_hook_line(b)
     name = line.split("{")[1].split("}")[0]
     b["hook"] = b["hook"].replace("{" + name + "}",
@@ -1420,7 +1059,7 @@ def f14_soft_obstruction_missing(b):
 
 def f14_soft_obstruction_stops_short(b):
     box = b["config"]["PL_SOFT_OBSTRUCTIONS"][0]
-    box[2] = box[2] - decimal.Decimal(STEP) / 1000   # one site short
+    box[2] = box[2] - decimal.Decimal(STEP) / 1000
 
 
 FAULTS = [
@@ -1517,8 +1156,6 @@ def selftest():
           % (len(clean.rows), len(FAULTS)))
     return 0
 
-
-# ---------------------------------------------------------------------------
 
 def load():
     design = read_def(DEF_PATH)

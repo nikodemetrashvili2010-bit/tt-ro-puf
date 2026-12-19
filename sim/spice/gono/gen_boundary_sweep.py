@@ -1,65 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The ring-stop boundary measured through the selector, which is the gap items 1 and 2 left.
-
-Item 1 dropped the enable across a ring period and watched the first counter
-flop, but that flop was clocked straight from the ring tap. Item 2 pushed a
-steady ring through all 32 selector paths into the same flop, but the enable
-never fell. Each half is checked. The combination is not, and the combination is
-what the chip does.
-
-Item 2 predicted the combination was safe, and when I first wrote this file I
-thought its arithmetic was wrong in the dangerous direction. We were both wrong,
-for the same reason. Item 2's level shortening compared the narrowest level at
-the tap against the narrowest at sel_ro, and those turn out to be opposite
-polarities. Rise and fall cross the path at different speeds, and the difference
-moves each trailing edge without moving the leading one, so every path lengthens
-its high level and shortens its low by the same amount. On B15 the high grows by
-181 ps, 539 ps at the tap arriving as 721 ps at sel_ro, with the period preserved
-to the picosecond. The counter's first stage is a rising-edge flop, so the
-selector hands it more margin than the tap did rather than less.
-
-That is a steady-state argument, and the boundary is exactly where it stops
-applying, because the last high is cut short by the enable falling inside it.
-Below some width a pulse stops being a narrow rectangle and becomes a bump that
-never reaches the rail. Measured on B15, that width sits between 97 and 102 ps at
-the tap, and the step is sharp enough that nothing lands in between. No amount of
-arithmetic about delays was going to find that number, which is the whole reason
-this file exists.
-
-The two outcomes are not equally bad. A swallowed last pulse costs the counter
-one edge, which is the same one-count error item 1 already accepted and the
-settle handshake already tolerates. What would matter is a pulse landing near
-the flop's resolving threshold and leaving q at mid-rail. So the test here is
-item 1's test, run through item 2's worst path.
-
-The deck is not a new circuit. It is what gen_mux_sweep.py builds for one
-oscillator, real cells out of the routed netlist, every intermediate net loaded
-from that build's SPEF, pin order read from the PDK, with two lines rewritten:
-the enable falls at the swept phase, and the transient runs long enough for q to
-settle after it. Keeping the selector half identical to the decks item 2 already
-validated is deliberate. If this sweep finds something, the enable timing found
-it, not a second copy of the path builder that drifted.
-
-B15 is the default because it has the deepest and slowest chain in the set, five
-cells through a mux4_2 with a 360 ps rise, and the measurements say chain depth
-decides the threshold rather than asymmetry does. A05 adds the least width of any
-path, 102 ps against B15's 182, and still passes a narrower pulse, 69 ps against
-102. The one path I have not swept is B00, which is slower again at 375 ps and
-helps slightly less at 166 ps.
-
-Run (WSL, after the usual PDK_ROOT and PDK exports):
-    python3 gen_boundary_sweep.py --output-dir /tmp/bndsweep --corner ff
-    cd /tmp/bndsweep
-    for f in bnd_*.spice; do python3 ../../run_ngspice.py "$f" --log "${f%.spice}.log"; done
-    python3 analyze_boundary_sweep.py /tmp/bndsweep --vdd 1.95
-
-The default grid is item 1's, 38 phases of 50 ps. Use --base-ns, --step-ps and
---steps to walk slowly through the width where the pulse stops surviving, which
-is what found the 97 to 102 ps step on B15:
-    python3 gen_boundary_sweep.py --osc B15 --base-ns 30.10 --step-ps 5 --steps 13
-"""
+"""The ring-stop boundary measured through the selector."""
 
 import argparse
 import os
@@ -74,30 +16,13 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 import gen_mux_sweep as mux                                  # noqa: E402
 from pdk_paths import atomic_write_text, sky130_spice_paths  # noqa: E402
 
-# Defaults are the phase grid gen_flop_sweep.py used. Holding the grid fixed is
-# what lets the two sweeps be read against each other step by step instead of
-# roughly. The three of them are arguments as well, because a coarse sweep can
-# only report that a pulse survived at one width and died at another, and the
-# interesting question is what happens in between.
-T_BASE_NS = 30.0     # earliest enable fall, well after the ring is steady
-STEP_PS = 50         # phase step
-N_STEPS = 38         # 38 x 50 ps = 1.9 ns, longer than a ring period at tt and ff
-# That default is NOT enough at ss, where the ring runs near 283 MHz and a period
-# is about 3.5 ns. A sweep shorter than one period never moves the enable fall
-# past a ring edge, so it never reaches the boundary and returns a clean result
-# that tested nothing. Use --steps 76 at ss. analyze_boundary_sweep now fails a
-# sweep whose count never changes, which is the symptom.
-T_TAIL_NS = 12.0     # settle window after the latest fall, so q can resolve
+T_BASE_NS = 30.0
+STEP_PS = 50
+N_STEPS = 38
+T_TAIL_NS = 12.0
 
 
 def patch(text, k, n_steps, t_fall_ns, t_end_ns, supply):
-    """Rewrite the enable, the transient length and the output file name.
-
-    Every substitution is counted and a miss stops the run. A deck that quietly
-    kept item 2's enable would leave the ring running forever, produce a clean
-    settled q at every phase, and report a pass for a sweep that never swept.
-    That is the failure this function exists to make impossible.
-    """
     counts = []
 
     text, n = re.subn(

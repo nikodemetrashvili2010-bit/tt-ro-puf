@@ -1,72 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Where along a selector path the last pulse gives out.
-
-The boundary screen of 26 October says which of four pulse widths each of
-the 48 selector paths passes on to the counter, and nothing about where in
-the chain a lost one is lost. Its table had a pattern in it. Four pairs of
-Arm B paths run through the same cell types on the same pins except for
-one, the o21ba_2, entered on A1 in one path of the pair and on A2 in the
-other, and in all four pairs the A2 path needs a wider pulse, one or two
-screened widths more. The data could not say whether the o21ba_2 is where
-the difference happens.
-
-This makes it say. --make takes a deck the screen ran and rewrites three
-lines: every net of the chain is saved, not just the tap, sel_ro and q,
-and the transient writes out only a window around the stop. The circuit
-lines are not touched. Each rewrite has to match exactly once or nothing
-is written, the rule gen_boundary_sweep.py keeps for the same reason.
-
-It said no. On all four A2 paths the pulse is gone before it reaches the
-o21ba_2, at the first cell on B00 and at the second on the other three.
-The first cell of each drives a heavy net, _221_ at 27.09 fF on B00 and
-B03 and _219_ at 17.98 on B12 and B15, where the A1 paths start on _216_
-at 11.95 and _214_ at 4.01. The pin was only a label for which of those a
-path starts on: _221_ and _219_ lie behind the o21ba_2's A2 input, _216_
-and _214_ behind its A1.
-
-Reading a run, each net gets the treatment analyze_boundary_sweep.py gives
-sel_ro. A steady rise delay from the tap, measured on the cycles before
-the stop. Then the last high at the tap, and whether a rising edge turns
-up at that net one rise delay later. If it does, the width it arrives
-with. If it does not, how high the net got while the pulse was trying,
-which is the part a crossing count cannot show.
-
-The window is the reduced form. --reduce keeps the rows around every
-crossing at half the supply, every row from just before the last tap rise
-to a nanosecond after it, and the last row, then reads both copies and
-refuses to write unless every number comes out the same.
-
-Checks over a read, each with a planted fault in --selftest that trips it
-and nothing else:
-
-  N01  every deck has a waveform for every net of its chain
-  N02  every net has a steady rise delay, the chain's delays in order
-  N03  a pulse lost at one net is not found again further down
-  N04  sel_ro's verdict is the screen's for the same deck
-  N05  the tap, sel_ro and q are the screen's on every row both kept
-
-N04 reads the screen's csv and N05 its reduced waveforms. A probe that
-disagreed with the screen about the nets they share would be measuring a
-different circuit. A probe changes what is saved and when the output
-starts, not the steps the solver takes, so the rows the two reductions
-both kept carry the same numbers to the last printed digit, and N05 holds
-them to that. It fails a deck with no rows in common rather than passing
-it. A what-if deck, one whose loads were changed on purpose, is a
-different circuit by design and has no screen row, so --no-screen reads
-it with N04 and N05 reported as not run rather than passed.
-
-Run:
-    python3 bnd_nodes.py --make bnd3/screen_ff/B00/bnd_02.spice \\
-        --out DIR/B00
-    python3 bnd_nodes.py --reduce DIR --out bnd3/nodes_ff
-    python3 bnd_nodes.py bnd3/nodes_ff --screen boundary_screen_ff.csv \\
-        --screen-runs bnd3/screen_ff --csv bnd_nodes_ff.csv
-    python3 bnd_nodes.py bnd3/nodes_whatif --no-screen \\
-        --csv bnd_nodes_whatif.csv
-    python3 bnd_nodes.py --selftest
-"""
+"""Where along a selector path the last pulse gives out."""
 
 import argparse
 import csv
@@ -78,11 +13,11 @@ import shutil
 import sys
 import tempfile
 
-T_BEFORE_NS = 6.0     # the window opens this long before the enable falls
-T_AFTER_NS = 3.0      # and closes this long after
-STEADY_GAP_NS = 1.0   # steady cycles end this long before the fall
-KEEP_NS = 1.0         # rows kept at full resolution after the last tap rise
-KEEP_LEAD_PS = 50.0   # and this long before it
+T_BEFORE_NS = 6.0
+T_AFTER_NS = 3.0
+STEADY_GAP_NS = 1.0
+KEEP_NS = 1.0
+KEEP_LEAD_PS = 50.0
 TAP = "b_out"
 SEL = "u_puf_u_core_sel_ro"
 
@@ -100,11 +35,7 @@ XSEL_RE = re.compile(r"^Xsel(\d+) (.+) (\S+) (sky130_fd_sc_hd__\w+)$", re.M)
 CSEL_RE = re.compile(r"^Csel(\d+) (\S+) 0 \S+$", re.M)
 
 
-# ------------------------------------------------------------------ decks
-
 def chain_nets(text):
-    """The nets a deck's chain drives, in order, each checked twice: as the
-    last port of its Xsel line and as the node of its Csel line."""
     outs = dict((int(m.group(1)), m.group(3)) for m in XSEL_RE.finditer(text))
     caps = dict((int(m.group(1)), m.group(2)) for m in CSEL_RE.finditer(text))
     if not outs or sorted(outs) != list(range(len(outs))):
@@ -118,8 +49,6 @@ def chain_nets(text):
 
 
 def make(deck_path, out_dir):
-    """Write the probe version of one boundary deck. Three lines change and
-    each must be found exactly once."""
     with open(deck_path, "r", encoding="utf-8") as fh:
         text = fh.read()
     nets = chain_nets(text)
@@ -157,10 +86,7 @@ def make(deck_path, out_dir):
     return out
 
 
-# ---------------------------------------------------------------- reading
-
 def read_raw(path):
-    """wrdata output with a header: (names, t, [series])."""
     with open(path, "r", encoding="utf-8") as fh:
         head = fh.readline().split()
         rows = [ln.split() for ln in fh if ln.strip()]
@@ -205,7 +131,6 @@ def deck_info(deck_path):
 
 
 def read_deck(deck_path, raw_path):
-    """Everything one probe deck says about its chain, net by net."""
     info = deck_info(deck_path)
     names, t, series = read_raw(raw_path)
     vdd, t_fall = info["vdd"], info["t_fall"]
@@ -258,7 +183,6 @@ def read_deck(deck_path, raw_path):
 
 
 def raw_rows(path):
-    """time -> (tap, sel_ro, q), all three as the file prints them."""
     with open(path, "r", encoding="utf-8") as fh:
         names = [h[2:-1] for h in fh.readline().split()[1::2]]
         idx = [names.index(n) for n in (TAP, SEL, "q")]
@@ -284,12 +208,7 @@ def load(directory):
             if os.path.exists(r)]
 
 
-# ------------------------------------------------------------- reduction
-
 def reduce_rows(raw_path, out_path, vdd):
-    """Keep what read_deck reads and nothing else, then prove it. The
-    level is half the deck's own supply, the one read_deck uses. It was
-    the waveform's maximum at first, and a real rail overshoots."""
     with open(raw_path, "r", encoding="utf-8") as fh:
         head = fh.readline()
         rows = [ln for ln in fh if ln.strip()]
@@ -317,7 +236,6 @@ def reduce_rows(raw_path, out_path, vdd):
 
 
 def same(a, b):
-    """Two reads of one deck, compared number by number."""
     if len(a["nodes"]) != len(b["nodes"]):
         return False
     for key in ("period", "tap"):
@@ -358,10 +276,7 @@ def reduce_dir(src, dst):
         raise SystemExit("no probe decks with waveforms in %s" % src)
 
 
-# ---------------------------------------------------------------- checks
-
 def screen_arrivals(path):
-    """osc -> the screen's arrived string, one character a phase."""
     with open(path, "r", encoding="utf-8") as fh:
         return dict((r["osc"], r["arrived"]) for r in csv.DictReader(fh))
 
@@ -370,8 +285,6 @@ SCREEN_FALLS = ("30.080", "30.090", "30.100", "30.110")
 
 
 def run_checks(decks, screen, screen_runs=None):
-    """N01 to N05. With screen None, N04 and N05 are reported as not run:
-    their entries carry None in place of a verdict."""
     res = []
 
     def add(cid, name, ok, detail):
@@ -442,8 +355,6 @@ def run_checks(decks, screen, screen_runs=None):
     return res
 
 
-# ----------------------------------------------------------------- report
-
 def lost_at(d):
     for i, n in enumerate(d["nodes"]):
         if n["present"] and not n["arrived"]:
@@ -451,10 +362,6 @@ def lost_at(d):
     return None
 
 
-# peak_v is the highest the net got from the last tap rise to half a period
-# after the pulse was due, crossed or not. On a net the pulse crossed it
-# is mostly the rail and its overshoot; on one it did not, it says how
-# close the pulse came.
 CSV_HEAD = ["osc", "en_fall_ns", "tap_ps", "stage", "cell", "net",
             "delay_ps", "arrived", "width_ps", "peak_v"]
 
@@ -515,13 +422,9 @@ def report(decks, screen, screen_runs=None, csv_path=None):
     return 1 if bad else 0
 
 
-# -------------------------------------------------------------- selftest
-
 S_PERIOD = 1.13e-9
 S_VDD = 1.95
-S_HIGH = 1.958        # a rail that overshoots the supply a little, as real
-                      # ones do; a reducer that took its level from the
-                      # waveform's maximum keeps the wrong rows on it
+S_HIGH = 1.958
 S_CELLS = ["a221o_2.A1", "a22o_2.B1", "o21ba_2.A2", "a211o_2.A2"]
 
 
@@ -555,8 +458,6 @@ def _deck_text(osc, t_fall_ns, nets, probe=True):
 
 
 def _highs_through(highs, rd, fd, minw):
-    """One stage: rises move by rd, falls by fd, and a high narrower than
-    minw does not get through. Returns (highs out, the one that died)."""
     out, died = [], None
     for r, f in highs:
         if f - r >= minw and f + fd > r + rd:
@@ -566,9 +467,6 @@ def _highs_through(highs, rd, fd, minw):
     return out, died
 
 
-# Three samples on every synthetic edge. Half the supply is 0.975 V, and
-# 0.977 sits between it and 0.98, so the two crossings land between
-# different pairs of rows, the way they can on a real edge.
 RAMP = (0.9, 0.977, 0.99)
 
 
@@ -583,8 +481,6 @@ def _ramped(v, high):
 
 
 def _sample(t, highs, high, bump=None):
-    """A dropped pulse leaves a bump that rises to 0.6 V and falls again,
-    sloped so a reduction that loses its rows reads a different peak."""
     v = []
     for x in t:
         if any(r <= x < f for r, f in highs):
@@ -599,12 +495,6 @@ def _sample(t, highs, high, bump=None):
 
 def _write_case(root, osc, t_fall_ns, tap_ps, stages, drop_net=None,
                 revive=None, screen=None):
-    """One synthetic probe deck, and the screen's run of the same deck as
-    a reduction would leave it, every third row. stages is a list of (rd,
-    fd, minw) in seconds, one a cell. revive names a stage that takes the
-    tap's own highs rather than its predecessor's, so a lost pulse turns
-    up again. screen "off" moves sel_ro on one row of the screen's copy,
-    "shift" moves every row of it a picosecond."""
     d = os.path.join(root, osc + "_" + t_fall_ns.replace(".", "p"))
     os.makedirs(d)
     nets = ["_n%d_" % i for i in range(len(stages) - 1)] + [SEL]
@@ -667,16 +557,11 @@ def _write_case(root, osc, t_fall_ns, tap_ps, stages, drop_net=None,
     return d
 
 
-# Every stage lengthens a high by its fall delay less its rise delay, 40 ps
-# here, so a 66 ps pulse at the tap reaches the third stage about 146 ps
-# wide. B00's third stage wants 160 and drops it; B04's wants 40.
 STAGES = [(80e-12, 120e-12, 40e-12), (60e-12, 100e-12, 40e-12),
           (90e-12, 130e-12, 160e-12), (70e-12, 110e-12, 40e-12)]
 
 
 def _tree(root, faults=()):
-    """Two decks: B00 at 68 ps, which the third stage swallows, and B04
-    at 68 ps, which arrives."""
     os.makedirs(root)
     kw = dict(faults)
     _write_case(root, "B00", "30.100", 68,

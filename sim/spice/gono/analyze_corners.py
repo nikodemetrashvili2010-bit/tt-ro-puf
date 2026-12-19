@@ -1,29 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Bound the operating range from the PVT-corner go/no-go logs.
-
-The nominal deck says what the oscillators do at 27 C and 1.8 V. It says nothing
-about the range the measurement has to survive. This reads the per-corner
-parasitic logs and answers the three questions that decide whether a returned
-count can be trusted:
-
-  Does every ring start?  A corner where the meas statement finds no edges is a
-  ring that did not oscillate, or a transient window too short to hold 25 rising
-  edges. Either way the log cannot be read as a frequency.
-
-  What are the frequency bounds?  The slow and fast corners give the range the
-  selector path and the first counter flop have to pass.
-
-  Can the counter wrap?  The counter is 16 bit and the window is a fixed number
-  of reference-clock cycles, so the count is the ring frequency times the window
-  duration. Past 65535 it wraps silently and returns a believable smaller number
-  instead of an error, which would corrupt the ranking rather than flag it.
-
-Usage:
-    python3 analyze_corners.py --logs tt=dualarm_par_out.txt \\
-        ss=dualarm_par_ss_out.txt ff=dualarm_par_ff_out.txt
-"""
+"""Bound the operating range from the PVT corner go/no-go logs."""
 
 import argparse
 import os
@@ -32,12 +10,11 @@ import statistics as st
 import sys
 
 CNT_BITS = 16
-DEFAULT_WINDOW = 1000       # reference-clock cycles, fixed in the RTL
-DEFAULT_FREF_HZ = 25e6      # project clock the firmware asks for
+DEFAULT_WINDOW = 1000
+DEFAULT_FREF_HZ = 25e6
 
 
 def read_freqs(path):
-    """Return {index: MHz} for the printed f<i> values in an ngspice log."""
     txt = open(path, errors="ignore").read()
     return {int(a): float(b) / 1e6
             for a, b in re.findall(r'^f(\d+)\s*=\s*([0-9.eE+-]+)', txt, re.M)}

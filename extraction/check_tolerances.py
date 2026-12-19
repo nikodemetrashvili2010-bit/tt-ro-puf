@@ -1,36 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Does an extraction pipeline meet the A.5 tolerances that were frozen first?
-
-`TOLERANCES.json` is the specification. It was written on 18 August 2026, before
-the pipeline of A.3 and A.4 existed and before anything had been predicted about
-either foreign target, and it is the G1 gate. This script is the only thing that
-reads it. It takes two tables of per-ring capacitance -- the trusted one from the
-SPEF, and the candidate one from the pipeline -- and returns pass or fail on
-every check in the file, with the number that decided it.
-
-Three things it deliberately does not do.
-
-It does not pick thresholds. Every number comes out of the JSON, and the JSON's
-SHA-256 is checked against the value recorded in `docs/phaseA_tolerances.md` and
-in `PLAN_TO_DECEMBER.md`, so a threshold edited after a run cannot pass quietly.
-
-It does not compare low-margin signs. A pair under the margin threshold is an
-abstention, listed as one, and its sign is never scored either way.
-
-It does not repair its input. A ring missing from the candidate table is a
-topology failure, not a row to skip.
-
-Usage:
-    python3 check_tolerances.py --selftest
-    python3 check_tolerances.py --freeze-check
-    python3 check_tolerances.py --reference spef_caps.csv --candidate pipe_caps.csv
-    python3 check_tolerances.py --reference a.csv --candidate b.csv --json out.json
-
-Both CSVs need a `ring` column and a `cap_fF` column. Ring topology is optional
-and goes in as JSON: {"0": ["cellA", "cellB", ...], "1": [...]}.
-"""
+"""Does an extraction pipeline meet the A.5 tolerances that were frozen first?"""
 
 import argparse
 import csv
@@ -44,8 +15,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC = os.path.join(HERE, "TOLERANCES.json")
 
-# SHA-256 of TOLERANCES.json as frozen on 2026-08-18. Also written into
-# docs/phaseA_tolerances.md and PLAN_TO_DECEMBER.md. All three have to agree.
 FROZEN_SHA256 = "7f61955a03f2c43331ff4a36c6bca1235af598eec96c3740de246919960408c2"
 
 
@@ -93,8 +62,7 @@ def read_caps(path):
 
 
 def spearman(a, b):
-    """Rank correlation with average ranks for ties. n is 16 here, so the
-    O(n^2) ranking costs nothing and reads more clearly than a sort."""
+    """Rank correlation with average ranks for ties."""
     def ranks(v):
         out = [0.0] * len(v)
         for i, x in enumerate(v):
@@ -132,13 +100,7 @@ class Result(object):
 
 
 def classify(caps, freqs, pairs, spec, mean_f=None):
-    """Separation of every pair, and which of them clear the margin line.
-
-    The bit is the sign of a frequency difference, so frequency decides when the
-    table carries it. Falling back to capacitance means converting the line at
-    the fitted slope and negating the sign, because capacitance and frequency
-    move opposite ways.
-    """
+    """Separation of every pair, and which of them clear the margin line."""
     m = spec["margin_rule"]
     if freqs is not None:
         thr = m["high_margin_threshold_pct_f"] / 100.0 * mean_f
@@ -249,12 +211,6 @@ def run_checks(ref, cand, spec, ref_topo=None, cand_topo=None, pairs=None,
 # ---------------------------------------------------------------- selftest
 
 def _fixture():
-    """The sixteen Arm A rings as the SPEF records them, capacitance and full-RC
-    frequency, from sim/spice/gono/rc_validation.csv. A synthetic fixture would
-    have been easier to write and would have put the planted faults somewhere
-    the real comparison never goes; the near-ties that decide the rank check and
-    the one pair that sits close to the margin line are both properties of this
-    build, and the selftest is more useful for having them."""
     cap = [10.86, 14.44, 16.33, 16.57, 11.72, 12.15, 14.07, 10.86,
            12.85, 13.60, 14.18, 11.93, 14.96, 14.16, 17.04, 12.97]
     frq = [536.86, 547.12, 538.81, 538.17, 561.83, 560.36, 549.94, 567.91,
@@ -271,9 +227,6 @@ def _selftest():
         return {k: f(k, v) for k, v in ref.items()}
 
     def shift_f(cap_table):
-        """Move each frequency by what the fitted slope says its capacitance
-        change is worth, so a planted capacitance fault is a consistent fault
-        rather than two tables disagreeing about different things."""
         sl = spec["constants"]["cap_to_freq_pct_per_fF"] / 100.0
         return {k: reff[k] * (1.0 - sl * (cap_table[k] - ref[k])) for k in cap_table}
 
@@ -283,31 +236,19 @@ def _selftest():
         ("common mode +0.50 fF", cand(lambda k, v: v + 0.50), set()),
         ("global scale +6 percent", cand(lambda k, v: v * 1.06), {"T1", "T2a", "T2b", "T2c"}),
         ("one ring +0.10 fF", cand(lambda k, v: v + 0.10 if k == 6 else v), {"T2a"}),
-        # Inside the worst-ring allowance and still enough to reclassify pair
-        # 12/13, which is the point the frozen file makes about that pair.
         ("alternating +/-0.050 fF", cand(lambda k, v: v + (0.050 if k % 2 else -0.050)),
          {"T2b", "T4b"}),
     ]
 
-    # Rings 8 and 13 differ by 1.31 fF, far outside anything the tolerance
-    # excuses, so swapping them has to break the per-ring checks and the rank.
     sw = dict(ref); sw[8], sw[13] = ref[13], ref[8]
     faults.append(("rings 8 and 13 swapped", sw, {"T2a", "T2b", "T2c", "T3", "T4b"}))
 
-    # T4a on its own. A pipeline can get every capacitance right and still hand
-    # back the wrong frequency, so the sign check has to be able to fire with
-    # nothing else firing.
     faults.append(("pair 0/1 reversed, frequency only", dict(ref), {"T4a"}))
 
-    # The right multiset of capacitances on the wrong rings. build_transfer.py
-    # found this is the part of the attack that cannot be skipped.
     order = [ref[(i * 7 + 3) % 16] for i in range(16)]
     faults.append(("scrambled assignment", {i: order[i] for i in range(16)},
                    {"T2a", "T2b", "T2c", "T3", "T4a", "T4b"}))
 
-    # Pair 12/13 clears the margin line by 12 percent and is the pair most
-    # likely to move across it. Shrinking that one difference by a quarter is
-    # enough, and it must show up as a classification failure and nothing else.
     faults.append(("pair 12/13 pushed below the line", dict(ref), {"T4b"}))
 
     miss = dict(ref); del miss[9]
@@ -338,10 +279,6 @@ def _selftest():
                  ",".join(sorted(got)) if got else "none",
                  "" if good else "   expected " + (",".join(sorted(expect)) or "none")))
 
-    # A check that cannot fail is not a check. The clean copy has to have
-    # exercised all eight rules rather than passing because nothing ran, and
-    # the frozen margin rule has to reproduce the six-of-eight split the paper
-    # already states for this build.
     res, info = run_checks(ref, dict(ref), spec, ref_f=reff, cand_f=dict(reff))
     evaluated = [r["id"] for r in res.rows if r["value"] is not None]
     if len(evaluated) != 9:
@@ -401,8 +338,6 @@ def main():
     spec = load_spec(SPEC)
 
     if not (a.reference and a.candidate):
-        # The pipeline of A.3 and A.4 does not exist yet. Print the frozen
-        # numbers so the file can be read without a JSON viewer.
         print("A.5 tolerances, frozen %s" % spec["frozen_utc"])
         print("  sha256 %s" % sha256_file(SPEC))
         for c in spec["checks"]:

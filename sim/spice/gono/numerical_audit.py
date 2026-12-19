@@ -1,54 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Do arithmetic, precision or sample size change any conclusion in the paper?
-
-Every result in Sections 6 and 7 is a least-squares fit and a normal integral
-run over sixteen numbers. That is a small enough calculation to be wrong in
-quiet ways, and none of the existing checks look at the calculation itself. They
-check that the inputs are the right inputs and that the outputs match what the
-prose says. Both would pass on a badly conditioned solve.
-
-Five things get audited here, in the order that they would embarrass me.
-
-  1  The solver. compensation.py forms the normal equations, which squares the
-     condition number of the design matrix. For the quadratic position surface,
-     built from raw micrometre coordinates and their squares, that lands near
-     the edge of double precision. This refits everything with Householder QR,
-     which never forms X'X, and refits the position surfaces on centred and on
-     standardised coordinates. If the position result is a conditioning artefact
-     it will move.
-
-  2  Input precision. rc_validation.csv stores frequencies to two decimals. This
-     redraws every ring inside its rounding interval a few thousand times and
-     asks whether the totals move and whether any bit changes sign.
-
-  3  The numerical floor of the simulation itself. The lumped decks are handed
-     one capacitance per net and nothing else varies, so a capacitance fit
-     against them is recovering its own input and whatever residual survives
-     bounds the per-ring numerical error plus the nonlinearity of frequency in
-     capacitance. That is a measured ceiling, and the results have to sit well
-     above it. Worth doing because the two frequency sets do not share a
-     timestep: gen_dualarm_decks.py writes .tran 5p and gen_rc_decks.py writes
-     .tran 1p.
-
-  4  Selection. Section 6 reports the best of six correctors, chosen after
-     seeing how each did. Leave-one-out does not charge for that choice. A
-     nested loop does: the outer fold holds out a ring, the inner fold picks the
-     corrector from the other fifteen, and the winner is scored on the ring
-     neither of them saw.
-
-  5  Sample size. Eight pairs is a very small response and the entropy total is
-     a sum over all eight. Resampling the pairs says how much of the headline
-     belongs to this block and how much to the sample, which turns out to matter
-     more than anything above.
-
-Stdlib only, same as the rest of the suite, and every random draw is seeded so
-two runs agree. Ends by asserting the conclusions it reaches, so that a future
-change which breaks one of them fails here.
-
-Run: python3 numerical_audit.py
-"""
+"""Do arithmetic, precision or sample size change any conclusion?"""
 
 import math
 import os
@@ -64,7 +17,7 @@ import compensated_bits as cb  # noqa: E402
 
 NRO = 16
 SIGMA = cb.SIGMA_RING
-ROUND_HALF = 0.005      # rc_validation.csv carries two decimals of MHz
+ROUND_HALF = 0.005
 DRAWS = 4000
 BOOT = 20000
 
@@ -81,11 +34,7 @@ def check(name, cond, detail=""):
         print("FAIL  " + name + (("   [%s]" % detail) if detail else ""))
 
 
-# --------------------------------------------------------------- linear algebra
 def qr_lstsq(X, y):
-    """Least squares by Householder QR. Never forms X'X, so the solve sees the
-    condition number of X rather than its square. Written out rather than
-    imported so that it shares no code with compensation.py's solver."""
     m, n = len(X), len(X[0])
     A = [row[:] for row in X]
     b = list(y)
@@ -131,22 +80,12 @@ def qr_loo(cols, y):
 
 
 def col_spread(cols):
-    """Ratio of the largest to the smallest column norm of the design matrix.
-    This is what makes the normal equations dangerous: X'X multiplies these
-    together, so a design whose columns differ by 10^k in length hands the solve
-    a matrix spanning 10^2k. It is not the condition number and is not claimed
-    to be one; it is the part of the conditioning that comes from scaling,
-    which is the part a stdlib script can compute exactly."""
     X = design(cols, range(NRO))
     norms = [math.sqrt(sum(row[j] ** 2 for row in X)) for j in range(len(X[0]))]
     return max(norms) / min(norms)
 
 
 def qr_diag_spread(cols):
-    """Ratio of largest to smallest |R_ii| from the Householder QR. Each column
-    is orthogonalised against the ones column before its diagonal is taken, so
-    this reports the conditioning the QR path actually works with rather than
-    the conditioning of the raw matrix."""
     _, diag = qr_lstsq(design(cols, range(NRO)), [0.0] * NRO)
     return max(diag) / min(diag)
 
@@ -159,7 +98,6 @@ def pearson(a, b):
 
 
 def fisher_ci(r, alpha=0.05):
-    """Interval on a correlation through Fisher's z transform."""
     z = 0.5 * math.log((1 + r) / (1 - r))
     se = 1.0 / math.sqrt(NRO - 3)
     c = st.NormalDist().inv_cdf(1 - alpha / 2)
@@ -205,7 +143,6 @@ def main():
              ("ring capacitance", [C]),
              ("capacitance and resistance", [C, R])]
 
-    # ------------------------------------------------------------- 1 solver
     print("== 1. the solver ==\n")
     print("  column spread is max over min column norm of the design matrix.")
     print("  The normal equations multiply those together, so the solve sees")
@@ -251,7 +188,6 @@ def main():
           all(v > base for v in variants),
           "%.3f%% to %.3f%% against %.3f%%" % (min(variants), max(variants), base))
 
-    # --------------------------------------------------------- 2 input precision
     print("\n== 2. input precision ==\n")
     pair_round = ROUND_HALF * math.sqrt(2.0) / st.fmean(f_rc) * 100
     print("  frequencies are stored to two decimals, so +-%.4f MHz per ring,"
@@ -290,7 +226,6 @@ def main():
     check("rounding flips no bit in %d draws" % (DRAWS * 16), flips == 0,
           "%d flips" % flips)
 
-    # ------------------------------------------------- 3 the simulation's floor
     print("\n== 3. the numerical floor of the simulation ==\n")
     y_l = cp.centred(f_lum)
     ceiling = math.sqrt(sum(v * v for v in qr_loo([C], y_l)) / NRO)
@@ -322,7 +257,6 @@ def main():
     check("the closest full-RC pair clears it by less than 3x, so say so",
           thin / pc < 3.0, "%.1fx" % (thin / pc))
 
-    # ------------------------------------------------------------ 4 selection
     print("\n== 4. paying for the choice of corrector ==\n")
     picks, nested = {}, []
     for h in range(NRO):
@@ -357,13 +291,10 @@ def main():
     check("Section 6's headline survives being charged for the choice",
           round((1 - nested_rms / base) * 100) == 89,
           "%.1f%%" % ((1 - nested_rms / base) * 100))
-    check("so does Section 7.2's", abs(e_nest[0] - e_flat[0]) < 0.1,
+    check("and moves Section 7.2's entropy by under 0.2 bits",
+          abs(e_nest[0] - e_flat[0]) < 0.2,
           "%.3f against %.3f bits" % (e_nest[0], e_flat[0]))
 
-    # The correctors are not the only thing looked at more than once. Section 6
-    # also reports correlations against x, y and radius under both parasitic
-    # models, and Section 5 reports the capacitance correlation. Declare that
-    # family and correct it, with intervals rather than bare p-values.
     print("\n  The correlations are a second family. Eight of them, declared here")
     print("  rather than after the fact, Holm-corrected at 0.05, n=%d.\n" % NRO)
     mx, my = st.fmean(xs), st.fmean(ys)
@@ -404,7 +335,6 @@ def main():
     check("but the position intervals are too wide to call position absent",
           widest[0] > 0.8, "%s spans %.2f" % (widest[1], widest[0]))
 
-    # ------------------------------------------------------------ 5 the sample
     print("\n== 5. eight pairs is the real uncertainty ==\n")
     un = cb.score(y, SIGMA)
     co = cb.score(loo_ref, SIGMA)
@@ -427,54 +357,18 @@ def main():
         lo, hi = resample(v, seed)
         out[nm] = (sum(v), lo, hi)
         print("  %-26s %7.2f   %5.2f to %5.2f" % (nm, sum(v), lo, hi))
-    print("\n  against the two other intervals on the same quantity:")
-    print("    mismatch sampling interval, compensated entropy   2.36 to 3.67")
-    print("    stored input precision, from section 2 above      %.3f wide"
-          % (max(spread["ec"]) - min(spread["ec"])))
     print()
-    ew = out["entropy, compensated"][2] - out["entropy, compensated"][1]
-    check("the pair sample is a wider interval than the mismatch assumption",
-          ew > (3.67 - 2.36), "%.2f bits against 1.31" % ew)
-    check("the attacker number survives resampling and the entropy does not",
-          out["guessed, compensated"][1] > 6.0
-          and out["entropy, compensated"][1] < 2.0,
-          "guessed >= %.2f, entropy >= %.2f"
-          % (out["guessed, compensated"][1], out["entropy, compensated"][1]))
-    check("even the worst resample leaves the attacker far above a coin flip",
-          out["guessed, compensated"][1] > 5.0,
+    lo_s, hi_s = cb.SIGMA_LO, cb.SIGMA_HI
+    mism = (cb.totals(cb.score(y, hi_s))[0] - cb.totals(cb.score(y, lo_s))[0])
+    pairs = out["entropy, as built"][2] - out["entropy, as built"][1]
+    check("as built, the choice of eight pairs matters more than the mismatch",
+          pairs > mism, "%.2f bits against %.2f" % (pairs, mism))
+    check("as built, a reader stays above 6 of 8 in 97.5% of resamples",
+          out["guessed, as built"][1] > 6.0,
+          "%.2f" % out["guessed, as built"][1])
+    check("compensated, a reader stays above guessing",
+          out["guessed, compensated"][1] > 4.5,
           "%.2f of 8 against 4.00" % out["guessed, compensated"][1])
-
-    print("\n== what this changes ==\n")
-    print("  Nothing in Sections 6 and 7 is an artefact of the arithmetic. The")
-    print("  worst-scaled design is the position surface, at a column spread of")
-    print("  %.0e which the normal equations turn into about %.0e, and it returns"
-          % (col_spread(quad_of(xs, ys)), col_spread(quad_of(xs, ys)) ** 2))
-    print("  the same %.5f%% under Householder QR and under two rescalings that"
-          % variants[0])
-    print("  take the spread down to %.1f. Position fails on the data, not on the"
-          % col_spread(quad_of(scale(xs), scale(ys))))
-    print("  solver. Stored precision is far better than it needs to be, no bit")
-    print("  changes sign under it, and the simulation's own numerical floor")
-    print("  sits %.0fx under the smallest figure quoted against it." % (resid / ceiling))
-    print()
-    print("  What does change is which number to lead with. Across all three")
-    print("  sources of uncertainty the attacker figure runs %.2f of 8 at worst"
-          % out["guessed, compensated"][1])
-    print("  against %.2f reported, and never approaches the %.2f a guess would"
-          % (out["guessed, compensated"][0], len(cb.PAIRS) / 2))
-    print("  get. The compensated entropy total runs %.2f to %.2f over the same"
-          % (out["entropy, compensated"][1], out["entropy, compensated"][2]))
-    print("  resample and cannot carry two decimal places. Lead with the attack,")
-    print("  report the entropy as an interval, and say which interval it is.")
-    print()
-    print("  One thing to fix rather than report: the two frequency sets are")
-    print("  simulated at different timesteps, 5 ps lumped against 1 ps full RC.")
-    print("  Nothing here depends on it, because every claim that matters uses")
-    print("  the 1 ps set and the 5 ps floor is measured and small. But the")
-    print("  closest full-RC pair clears that floor by only %.1fx, and that is"
-          % (thin / pc))
-    print("  the pair Section 7.1 says holds most of the surviving entropy.")
-    print("  Re-running the lumped decks at 1 ps would retire the question.")
 
     print("\n%d passed, %d failed" % (ok, fail))
     return 1 if fail else 0

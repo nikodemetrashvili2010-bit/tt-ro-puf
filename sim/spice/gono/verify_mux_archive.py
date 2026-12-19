@@ -1,48 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Check the archived selector-sweep run records against `mux_validation.csv`.
-
-Item 2 ran 32 decks plus 32 blocked controls and kept only the derived CSV.
-`sim/spice/gono/mux/` now holds, for each of the 64, its ngspice console log,
-its deck, and its waveform reduced by `reduce_raw.py`. That is 4.5 MB standing
-in for 180 MB, and the reduction is lossless for this analysis rather than
-approximately so: every field the analyzer returns is identical from the reduced
-file and the full one, deck by deck, which `reduce_raw.py --verify` checks
-against the real analyzer.
-
-So the sweep is now re-derivable the way the supply run and the per-instance run
-are. CI regenerates `mux_validation.csv` from this folder and diffs it against
-the archived copy, and the two are byte-identical.
-
-This script is the bookkeeping half. It re-derives nothing itself, since
-duplicating the analyzer would only test whether I can copy code, and CI already
-runs the analyzer for real. What it checks is what archiving can get wrong: a
-CSV row with no run behind it, a log filed under the wrong oscillator, a
-truncated or failed run, a missing blocked control, a missing waveform, decks
-that did not all run the same transient, and a stray file belonging to something
-else.
-
-The rerun that produced this archive found a two-picosecond error, and not in
-the CSV. All 256 values came back identical. What was wrong was a sentence in
-`docs/hardware_todo.md` that quoted B15's tap levels from the boundary decks in
-a paragraph about the mux decks.
-
-The first version of this script failed on a perfectly good archive.
-`gen_mux_sweep.py` writes `mux_ctlA00_out.txt` for a blocked control, and I had
-guessed at `ctrl`. So every control file was counted
-as an open log, and because `mux_ctlA00_out.txt` contains the string `A00` it
-also matched A00 as a second hit, and 64 correct files read as 32 duplicates and
-zero controls. The selftest passed throughout, because its fixture used the
-same guessed filenames rather than the ones the generator emits. Names now
-come from FILENAMES below, which mirrors the generator, and the fixture uses the
-real pattern.
-
-Usage:
-    python3 verify_mux_archive.py
-    python3 verify_mux_archive.py --dir mux
-    python3 verify_mux_archive.py --selftest
-"""
+"""Check the archived selector sweep records against mux_validation.csv."""
 
 from __future__ import annotations
 
@@ -54,20 +13,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Exactly what gen_mux_sweep.py writes, from its own lines:
-#     atomic_write_text(... "mux_%s.spice" % tag)
-#     atomic_write_text(... "mux_ctl%s.spice" % tag)
-# and run_ngspice.py appends _out.txt. Matching by substring instead of by these
-# two patterns is what broke the first version of this script, because a control
-# filename contains its oscillator's name.
 FILENAMES = {
     "open": "mux_{osc}_out.txt",
     "control": "mux_ctl{osc}_out.txt",
 }
 
-# The waveforms beside them, reduced by reduce_raw.py. These are what
-# analyze_mux_sweep.py actually reads, and CI regenerates the CSV from them and
-# diffs it against the archived one, so their presence is not cosmetic.
 WAVEFORMS = {
     "open": "mux_{osc}.raw.txt",
     "control": "mux_ctl{osc}.raw.txt",
@@ -79,11 +29,6 @@ class ArchiveError(Exception):
 
 
 def scan_log(path: str) -> dict:
-    """What one deck's log says about itself.
-
-    A run that died still leaves a file, and an empty or truncated log has to
-    read as a failure rather than as a quiet zero.
-    """
     txt = open(path).read()
     if len(txt) < 200:
         raise ArchiveError(f"{os.path.basename(path)}: {len(txt)} bytes, "
@@ -122,8 +67,6 @@ def verify(directory: str, csv_path: str) -> dict:
             except ArchiveError as exc:
                 bad.append(str(exc))
 
-    # The waveforms the analyzer reads. Their absence would leave a folder that
-    # looks archived and re-derives nothing.
     all_files = set(os.listdir(directory))
     waves_missing = [w.format(osc=r["osc"]) for r in rows
                      for w in WAVEFORMS.values()
@@ -173,8 +116,6 @@ def selftest() -> int:
             "\nNo. of Data Rows : 30014\nrun complete\n")
 
     def make(n_open=3, n_ctrl=3, corrupt=None, rows="30014", extra=None):
-        # The fixture uses the generator's real names. The version that used
-        # names I had guessed at passed while the real archive failed.
         d = tempfile.mkdtemp()
         oscs = ["A00", "A01", "B15"][:n_open]
         for o in oscs:
@@ -227,8 +168,6 @@ def selftest() -> int:
     cases.append(("decks that ran different transient lengths fail",
                   uneven, True))
 
-    # The failure this script actually hit: a control filename contains its
-    # oscillator's name, so substring matching sees it as a second open log.
     def control_not_counted_as_open():
         d, c = make()
         v = verify(d, c)

@@ -1,25 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Does the chip fit what Tiny Tapeout puts round it.
-
-Read out of Tiny Tapeout's own sources, checked out next to each other:
-tt-support-tools (the precheck and the build), tt-multiplexer (what sits
-between the pads and a project) and tt-micropython-firmware (the demo
-board's SDK). Nothing here is from memory of how they work, every line
-of output comes from a file in one of the three, and
-docs/phaseG_tt_fit.md has the commits they were read at.
-
-    tt_fit.py --tools DIR --mux DIR --sdk DIR --final DIR [--repo DIR]
-    tt_fit.py ... --selftest
-
---final is run 83's runs/wokwi/final, for the LEF and powered netlist.
---repo defaults to the tree this file sits in.
-
-A line reads ok, open or FAIL. FAIL is a reading that came out wrong or a
-source that no longer says what this was written against. open is the
-board side, something the bench firmware or the datasheet does not do yet.
-"""
+"""Does the chip fit what Tiny Tapeout puts round it."""
 import argparse
 import json
 import os
@@ -231,8 +213,6 @@ def switches(a):
 
 CHECKS = (layout, config, mux, power, clock, calls, switches)
 
-# Every file of this tree a check reads. A planted fault copies the tree
-# through links and rewrites one of them.
 READS = ('dualarm/build_armc/%s.gds' % TOP, 'src/config.json',
          'src/tt_um_ro_puf.v', 'README.md', 'docs/info.md', 'SIGNOFF.md',
          'firmware/measure_puf.py', 'info.yaml')

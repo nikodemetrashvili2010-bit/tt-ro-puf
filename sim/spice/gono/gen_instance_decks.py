@@ -1,65 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Per-instance Arm B integration, hardware item 8.
-
-Every Arm B number I have quoted so far comes from simulating the macro once.
-That is defensible for the inside of the ring, because the sixteen copies are one
-GDS stamped down sixteen times and the extractor cannot even tell them apart: the
-top SPEF contains no net that lives inside a macro. It is not defensible for the
-outside. Each copy sits somewhere different on the tile, with its own enable
-route arriving and its own output route leaving, and the top SPEF does carry
-those thirty-two nets. Their capacitance ranges from 1.00 to 12.81 fF on the
-enable side and 2.89 to 29.46 fF on the output side, a factor of ten in each
-direction. So "Arm B is one number" is currently an assumption about the parts
-the extraction can see, and this deck is the test of it.
-
-What the deck contains, in one file so that one ngspice run answers the whole
-question:
-
-  c_    control, the macro topology with no capacitance anywhere. Its frequency
-        has to land on the same control value every other deck in this project
-        returns at the same corner, 633.640 MHz at tt. That is what says the deck
-        itself is built right rather than merely self-consistent.
-  r_    reference, the macro plus its own internal extracted capacitance and
-        nothing external. This is the existing Arm B model, the one that produced
-        the number the paper quotes.
-  k00_ .. k15_
-        the sixteen real instances. Same internal macro model as r_, byte for
-        byte, plus that instance's real enable driver, its real enable route, its
-        real output route and the real selector cell the route ends at, all taken
-        from the routed netlist and the top SPEF.
-
-Because r_ sits in the same deck as the sixteen, the comparison does not depend
-on the absolute frequency at all. The absolute value moves with the transient
-timestep by about 0.2%, which is why I stopped quoting it to four digits, but
-every ring in one deck sees the same timestep, so a difference between k05_ and
-r_ is a difference in the circuit.
-
-Two routes are modelled as the extraction wrote them, not lumped: series
-resistors, per-node capacitance and coupling. Coupling that leaves the net is
-grounded, and here that is the physically right model rather than a
-simplification. The RTL drives one Arm B enable at a time,
-
-    assign armb_en[i] = en_window & (active_sel == SB[SEL_W-1:0]);
-
-so while ring i is being measured the other fifteen rings are stopped, their
-outputs are static, and every enable except one is static too. A quiet neighbour
-is exactly what a grounded coupling capacitor represents. There are 29 coupling
-capacitors joining two Arm B boundary nets and this is why they are grounded.
-
-What could still be wrong, written down so it is not discovered later. The macro
-pin metal is extracted twice, once from inside the macro and once from the top,
-so roughly 0.3 fF at each pin is counted twice. Both pins sit outside the
-oscillator loop, so this cannot reach the frequency. And nothing here models
-supply, which is item 5.
-
-Run (WSL, after the usual PDK_ROOT and PDK exports):
-    python3 gen_instance_decks.py --output-dir /tmp/inst
-    python3 ../run_ngspice.py /tmp/inst/armb_instances.spice --log /tmp/inst/armb_instances_out.txt
-    python3 analyze_instance.py --log /tmp/inst/armb_instances_out.txt \\
-        --csv /tmp/inst/instance_parasitics.csv
-"""
+"""Per-instance Arm B decks, hardware item 8."""
 
 import argparse
 import csv
@@ -79,21 +21,15 @@ MACRO_SPEF = os.path.join(ROOT, "macro", "romacro_final", "spef", "nom",
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 from pdk_paths import atomic_write_text, sky130_spice_paths  # noqa: E402
 
-# The side-input table lives in gen_mux_sweep and is imported rather than copied.
-# It is the part of this deck most able to be wrong quietly, and two copies of it
-# would drift apart the first time either is corrected.
 sys.path.insert(0, HERE)
 from gen_mux_sweep import CELLS  # noqa: E402
 
-# The control frequencies live in the analyzer, which checks the run against
-# them. Importing rather than copying means the window this script sizes and the
-# control the report checks can never be computed from two different tables.
 from analyze_instance import CONTROL_MHZ  # noqa: E402
 
 NRO, NINV, TAP = 16, 30, 15
 
-START_NS = 2.0        # the enable pulse edge, and so the earliest any ring starts
-LOADED_RATIO = 0.8990  # f_r / f_c in the tt run: 570.636 over 634.720
+START_NS = 2.0
+LOADED_RATIO = 0.8990
 
 CORNERS = {
     "tt": dict(section="tt", temp=27,  supply=1.80, tstop_ns=80),
@@ -101,10 +37,6 @@ CORNERS = {
     "ff": dict(section="ff", temp=-40, supply=1.95, tstop_ns=80),
 }
 
-# The enable arrives through one of these. Only the boolean is written down; the
-# pin order is read from the PDK. A wrong side value on an AND holds the output
-# low, the ring never starts, and the analyzer reports a dead instance, so a
-# mistake here cannot pass as a result.
 ENABLE_DRIVERS = {
     "sky130_fd_sc_hd__and3_2": {"data": "A", "sides": {"B": 1, "C": 1}},
     "sky130_fd_sc_hd__and2_2": {"data": "A", "sides": {"B": 1}},
@@ -117,16 +49,7 @@ OUT_PINS = {"X", "Y"}
 PWR = {"VGND": "0", "VNB": "0", "VPB": "VPWR", "VPWR": "VPWR"}
 
 
-# ---------------------------------------------------------------- PDK and files
-
 def read_pin_order(lib_path, want):
-    """Pin order of the named cells, straight out of the PDK's own subckt lines.
-
-    gen_mux_sweep has a version of this with a fixed cell list. This one takes
-    the list as an argument because the cells here are discovered from the
-    netlist rather than known in advance. Nothing about pin order is written
-    down in this file.
-    """
     order = {}
     with open(lib_path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -142,7 +65,6 @@ def read_pin_order(lib_path, want):
 
 
 def out_pin(cell, order):
-    """The one output port of a cell, found rather than assumed."""
     found = [p for p in order[cell] if p in OUT_PINS]
     if len(found) != 1:
         raise SystemExit("cell %s has %d output pins in the PDK (%s); expected one"
@@ -151,7 +73,6 @@ def out_pin(cell, order):
 
 
 def wire(cell, order, mapping):
-    """Positional argument list for a subckt call, in the PDK's own pin order."""
     args = []
     for pin in order[cell]:
         if pin in PWR:
@@ -164,7 +85,6 @@ def wire(cell, order, mapping):
 
 
 def read_netlist(path):
-    """Instances, plus which instance drives each net and which load it."""
     text = open(path, encoding="utf-8").read()
     pat = re.compile(r'\b(sky130_fd_sc_hd__[a-z0-9_]+|ro_macro_hard)\s+(\S+)\s*\((.*?)\);',
                      re.S)
@@ -185,7 +105,6 @@ def read_netlist(path):
 
 
 def parse_spef_total(path):
-    """{net name: total capacitance in pF}, the lumped convention."""
     num2name, name2cap = {}, {}
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -202,12 +121,6 @@ def parse_spef_total(path):
 
 
 def parse_spef_full(path):
-    """Name map plus the whole RC network of every net.
-
-    Same shape as gen_rc_decks.parse_spef. Kept here rather than imported
-    because that module resolves its default SPEF at import time against a path
-    this script does not use.
-    """
     txt = open(path, encoding="utf-8", errors="replace").read()
     names = {k: v.replace("\\", "")
              for k, v in re.findall(r'^\*(\d+)\s+(\S+)\s*$', txt, re.M)}
@@ -233,20 +146,7 @@ def parse_spef_full(path):
     return names, nets
 
 
-# ------------------------------------------------------------------ the network
-
 def emit_net(prefix, num, net, fixed):
-    """One top-level net as the extraction wrote it: resistors, caps, coupling.
-
-    `fixed` maps the SPEF nodes that connect to something this deck instantiates
-    onto the deck node they must become. Every other node of the net gets a
-    private name derived from the SPEF's own label, so the topology is the
-    extraction's and not mine.
-
-    A node that carries capacitance but no resistor would float, and ngspice
-    would either fail to converge or, worse, converge on nonsense, so that is
-    checked here rather than left to the simulator.
-    """
     conn_nodes = {"*%s:%s" % (i, p) for i, p, _ in net["conn"]}
 
     def on_net(spefnode):
@@ -277,8 +177,6 @@ def emit_net(prefix, num, net, fixed):
             continue
         stats["carried"] += pf
         if pf == 0.0:
-            # the extraction writes these; a zero-valued capacitor is not a
-            # component, and emitting it only makes the deck harder to read
             stats["zeros"] += 1
             continue
         if b is None:
@@ -288,13 +186,10 @@ def emit_net(prefix, num, net, fixed):
             if node not in resistive:
                 orphans.add(node)
         elif a_on and b_on:
-            # both ends move and both are simulated, so the coupling is real
             lines.append("C%sc%d %s %s %.6e"
                          % (prefix, stats["ccoup"], name(a), name(b), pf * 1e-12))
             stats["ccoup"] += 1
         else:
-            # the far end belongs to another net. Only one Arm B ring runs at a
-            # time, so that net is quiet and a grounded capacitor is what it is.
             node = name(a if a_on else b)
             lines.append("C%sx%d %s 0 %.6e" % (prefix, stats["cext"], node, pf * 1e-12))
             stats["cext"] += 1
@@ -307,16 +202,6 @@ def emit_net(prefix, num, net, fixed):
             "net %s has node(s) with capacitance but no resistor: %s. That would "
             "float in the deck, so the SPEF is not being read the way this script "
             "assumes." % (num, ", ".join(sorted(orphans))))
-    # Every capacitor the extraction filed under this net has to end up in the
-    # deck, either between two of its nodes or from one of them to ground. If the
-    # two totals disagree the parser is dropping something, which is the failure
-    # mode that would quietly make every route look lighter than it is.
-    #
-    # The tolerance is loose because the D_NET header is printed to six
-    # significant figures while the components are not, so the two never agree
-    # exactly; measured across these 32 nets that rounding reaches 3.6 parts per
-    # million. The smallest single capacitor on any of them is two parts per
-    # thousand of its net, so a dropped component still lands far outside this.
     if abs(stats["carried"] - net["total"]) > max(1e-9, 1e-4 * net["total"]):
         raise SystemExit(
             "net %s: the deck carries %.6g pF but the SPEF declares %.6g pF"
@@ -324,32 +209,12 @@ def emit_net(prefix, num, net, fixed):
     return lines, stats
 
 
-# --------------------------------------------------------------------- the deck
-
 def last_edge_ns(corner_name, last_edge):
-    """When the measurement's last rising edge should arrive, in nanoseconds.
-
-    The frequency of a loaded Arm B ring is the corner's control frequency times
-    the ratio the tt run measured, and the ring cannot start before the enable
-    pulse. That ratio moved 0.5% across the corners on Arm A, so this is an
-    estimate, but it is nowhere near the factor of three that separates a window
-    that holds twenty-five edges from one that does not.
-
-    If the window is short, ngspice does not complain. The measurement simply
-    does not appear in the log, and the report reads a ring as dead. That failure
-    costs a whole rerun at ss, which is why it is worth predicting here first.
-    """
     period_ns = 1000.0 / (CONTROL_MHZ[corner_name] * LOADED_RATIO)
     return START_NS + (last_edge + 1) * period_ns
 
 
 def emit_macro(tag, en_node, out_node, mcaps, order):
-    """One complete ro_macro_hard: the loop, the tap, the two delay buffers.
-
-    Ring is the enable NAND plus 30 inverters with feedback from n[30]; the tap
-    buffer hangs off n[15]. Both delay buffers sit outside the loop. With
-    mcaps None this is the bare topology, which is the control.
-    """
     p = "%s_" % tag
     dly = "sky130_fd_sc_hd__clkdlybuf4s25_1"
     nand = "sky130_fd_sc_hd__nand2_1"

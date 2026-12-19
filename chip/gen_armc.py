@@ -1,50 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Where the sixteen Arm C rings go, and the files the build needs to put
-them there.
-
-G.2 chose Arm C: sixteen standard-cell rings under placement and routing
-equalization constraints. The build criterion frozen with that decision is
-that every Arm C ring ends up in an identical region. This works out where
-those regions are, and emits what the build reads.
-
-Three things are decided here and each one is derived rather than picked.
-
-**The region size.** A region has to hold 120.1152 um2 of cells, which is
-what an Arm A ring is, and it is charged in full whether the cells fill it or
-not. The size is the integer site width whose resulting density comes closest
-to the mean density an unconstrained placer already achieved on Arm A. That
-matters: if Arm C's regions were tighter or looser than Arm A's placements,
-the treatment would be confounded with a density change, and the experiment
-is about uniformity, not tightness.
-
-**Arm A has to be pinned.** E.1's rule is to preserve the existing two-arm
-result rather than sacrifice it, and a rebuild re-places every standard cell,
-so the Arm A on the chip would not be the Arm A the paper measured. The only
-way to keep it is to fix all 512 cells at the coordinates they already have.
-That is legitimate: the treatment is "these cells were placed by an
-unconstrained flow", and replaying that placement leaves the claim true. It
-also means Arm A's cells, and nothing else, block where Arm C can go. Every
-other standard cell moves in the rebuild, so it blocks nothing.
-
-**Where the sixteen sit.** Eight in the strip beside Arm A, four in the band
-below the macro block, four in the band above it. That is not tidiness. Arm A
-is pinned in the strip, so putting all of Arm C somewhere else would alias
-the treatment with die position, and any supply or temperature gradient would
-land entirely on the comparison. Splitting Arm C across three parts of the
-die puts that contrast inside one arm, where it can be measured instead of
-assumed away.
-
-What this does not do is touch `src/`. The RTL is emitted beside this script
-for the build step to install, and it has not been simulated. Structure is
-checked here; behaviour is the build's job and G.3's.
-
-Usage:
-    python3 gen_armc.py --selftest
-    python3 gen_armc.py
-    python3 gen_armc.py --json /tmp/armc_regions.json --emit /tmp/armc
-"""
+"""Where the sixteen Arm C rings go and the files the build needs for it."""
 
 import argparse
 import collections
@@ -63,16 +20,11 @@ BUILD = os.path.join(ROOT, "dualarm", "build_current")
 COST_JSON = os.path.join(HERE, "ARMC_COST.json")
 
 N_RINGS = 16
-ROWS_TALL = 4                # a region is four rows, like most Arm A rings
-GAP_SITES = 2                # sites left between neighbouring regions
+ROWS_TALL = 4
+GAP_SITES = 2
 
-# How the sixteen are shared out. The strip is where Arm A is pinned; the two
-# bands are the full-width rows below and above the macro block.
 QUOTA = (("strip", 8), ("band_low", 4), ("band_high", 4))
 
-# Arm A's ring, from the netlist: thirty inverters, one buffer, one enable
-# NAND. Arm C is the same circuit under a different name so the flow cannot
-# share cells between the arms.
 RING_INVERTERS = 30
 
 
@@ -97,15 +49,7 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ---------------------------------------------------------------- geometry
-
 def row_table(design):
-    """Rows grouped by y, each with its spans and whether it is a band row.
-
-    A band row runs the full width of the die above or below the macro block.
-    A strip row is the narrow column beside it. They are told apart by site
-    count, which is how `tile_budget.py` splits them too.
-    """
     spans = collections.defaultdict(list)
     for r in design.rows:
         spans[r.y].append((r.x, r.x + r.nsites * r.step, r.nsites))
@@ -114,12 +58,6 @@ def row_table(design):
 
 
 def free_sites(design, widths, spans, blocked_class="arma_ring"):
-    """Site indices free in each row once Arm A is pinned.
-
-    Nothing else blocks. Filler, decap, taps and the control logic are all
-    re-placed by the rebuild, so they constrain the total area and not the
-    position of anything.
-    """
     site = design.rows[0].step
     blocked = collections.defaultdict(list)
     for c in design.onrow:
@@ -137,11 +75,6 @@ def free_sites(design, widths, spans, blocked_class="arma_ring"):
 
 
 def choose_width(target_density, cell_area_um2, rows_tall, site, rh, units):
-    """The integer site width whose density lands closest to Arm A's mean.
-
-    Ties go to the wider region, because a region that is a shade too loose
-    costs area and one that is a shade too tight cannot be legalised.
-    """
     best = None
     for sites in range(4, 400):
         area = um2(sites * site * rows_tall * rh, units)
@@ -154,21 +87,10 @@ def choose_width(target_density, cell_area_um2, rows_tall, site, rh, units):
 
 def candidate_slots(design, spans, freed, widest, sites, rows_tall=ROWS_TALL,
                     gap=GAP_SITES):
-    """Every place a region of this shape fits, left to right, bottom up.
-
-    A group is `rows_tall` consecutive rows of one kind. Mixing a band row
-    and a strip row into one region would give a region that is not the same
-    shape as its neighbours once the row spans differ, so groups never
-    straddle the two.
-    """
     site = design.rows[0].step
     rh = design.row_height
     ys = sorted(spans)
     band = set(y for y in ys if any(n == widest for _lo, _hi, n in spans[y]))
-    # Low or high is decided against the middle of the die, not against the
-    # macro block. The block's own extent moves if a macro moves, and a
-    # classification that depends on where a macro happens to be turns any
-    # macro fault into a quota fault as well.
     mid_y = (design.die[1] + design.die[3]) // 2
     out = []
     i = 0
@@ -195,13 +117,6 @@ def candidate_slots(design, spans, freed, widest, sites, rows_tall=ROWS_TALL,
 
 
 def pick_slots(slots, centroid, quota=QUOTA, n=N_RINGS):
-    """The declared selection rule, applied.
-
-    In the strip, the ones nearest Arm A's centroid, because that is the
-    comparison the paper leans on and shared die position makes it cleaner.
-    In each band, evenly spread across the width, because there the point is
-    to sample position rather than to match it.
-    """
     by_where = collections.defaultdict(list)
     for s in slots:
         by_where[s["where"]].append(s)
@@ -221,15 +136,7 @@ def pick_slots(slots, centroid, quota=QUOTA, n=N_RINGS):
     return chosen[:n]
 
 
-# ------------------------------------------------------------------ emitted
-
 def tcl_pin_arm_a(design, widths, arma):
-    """OpenROAD `place_cell` lines fixing every Arm A cell where it is.
-
-    `place_cell` is the command; the region binding for Arm C is not emitted
-    as a command because the name differs between flow versions and inventing
-    one would be worse than saying so. See the writeup.
-    """
     lines = ["# SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili",
              "# SPDX-License-Identifier: Apache-2.0",
              "#",
@@ -275,18 +182,6 @@ def tcl_regions(design, regions, sites, rows_tall=ROWS_TALL):
 
 
 def verilog_ring():
-    """Arm C's ring. The same circuit as `dualarm/src/ro_macro.v` under its
-    own name, so synthesis cannot share cells between the two arms.
-
-    Node for node the same, which is not a thing to take on trust. The
-    output buffer taps `n[N_INV/2]` because that is where ro_macro.v taps
-    it; an earlier version of this function tapped `n[N_INV]`, the feedback
-    node, and so hung the buffer load on a different node in each arm.
-    Arm C exists to differ from Arm A in placement and in nothing else, and
-    G.4 preregisters exactly that comparison, so a fixed circuit difference
-    is a confound whichever way the number lands. `chip/lint_rtl.py` R08
-    expands both generate loops and compares the two as netlists.
-    """
     return """// SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -334,12 +229,6 @@ endmodule
 
 
 def verilog_select(n_per_arm, arms):
-    """The select arithmetic the third arm forces, as a note the build reads.
-
-    `ro_puf.v` today builds `ro_sel = {arm, ro_idx}` with a one-bit arm and a
-    five-bit select. Three arms need two arm bits and six, and the extra bit
-    is `ui[7]`, which E.1b checked is genuinely unconnected today.
-    """
     total = n_per_arm * arms
     bits = 1
     while (1 << bits) < total:
@@ -350,8 +239,6 @@ def verilog_select(n_per_arm, arms):
     return {"oscillators": total, "select_bits": bits, "arm_bits": arm_bits,
             "idx_bits": bits - arm_bits}
 
-
-# ------------------------------------------------------------------- checks
 
 def run_checks(design, widths, regions, sites, arma, cost, freed, spans,
                rows_tall=ROWS_TALL, quota=QUOTA):
@@ -374,10 +261,6 @@ def run_checks(design, widths, regions, sites, arma, cost, freed, spans,
     res.add("A02", "no two regions overlap", overlaps == 0,
             "%d overlapping pairs" % overlaps)
 
-    # Sitting on a pinned Arm A cell and sitting off the rows are the same
-    # failure seen twice: `freed` holds only the sites that are both on a row
-    # and clear of Arm A, so no fault can trip one without the other. One
-    # check, two faults, same as T06 in tile_budget.py.
     short, off_row = 0, 0
     for r in regions:
         for k in range(rows_tall):
@@ -412,8 +295,6 @@ def run_checks(design, widths, regions, sites, arma, cost, freed, spans,
             abs(dens - target) <= 0.01,
             "%.5f against %.5f" % (dens, target))
 
-    # What a ring needs is measured off the pinned cells, not taken from a
-    # constant, so this holds on any design the script is pointed at.
     per_ring = collections.defaultdict(int)
     for c in arma:
         mo = re.match(r"u_puf\.u_core\.g_ro_bank\[(\d+)\]",
@@ -448,12 +329,7 @@ def run_checks(design, widths, regions, sites, arma, cost, freed, spans,
     return res
 
 
-# ------------------------------------------------------------------ fixture
-
 def fixture_design():
-    """The tile_budget fixture, which already has one Arm A ring on four
-    strip rows and a 4x4 macro grid. Enough to exercise every check that is
-    about geometry rather than about sixteen of something."""
     return tb.parse_def(tb.make_fixture())[0]
 
 
@@ -491,9 +367,6 @@ def run_fixture(sites=12, rows_tall=2, quota=(("band_low", 2),), n=2,
 def selftest():
     print("gen_armc selftest")
     ok = True
-    # The fixture has one ring and two regions, so the two checks that count
-    # sixteen of something cannot pass on it. They are excused by name rather
-    # than quietly, and each is exercised on the real design instead.
     excused = {"A01", "A11"}
     res, regions, d, w, freed, spans, arma, cost = run_fixture()
     dirty = set(res.failed()) - excused
@@ -525,9 +398,6 @@ def selftest():
         return rs
 
     def macro_onto_region(design):
-        # One macro moved on top of where the regions land. Moving a region
-        # onto a macro instead would put it off the rows as well, and A03
-        # would answer for it.
         moved, done = [], False
         for c in design.comps:
             if c.master == tb.MACRO_MASTER and not done:
@@ -569,9 +439,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # A09 and A10 cannot be reached from the fixture's geometry. A09 guards
-    # the G.2 reserve and A10 is arithmetic on the arm count, so both are
-    # faulted from their own side.
     r3 = run_fixture()[0]
     d3 = fixture_design()
     w3, _ = tb.recover_widths(d3)
@@ -606,7 +473,6 @@ def selftest():
         print("  FAIL  A10  did not trip on 24 rings an arm")
         ok = False
 
-    # The width chooser, against arithmetic that does not call it.
     for target in (0.35, 0.4276, 0.55):
         sites, area, dens = choose_width(target, 120.1152, 4, 460, 2720, 1000)
         near = min(abs(120.1152 / um2(s * 460 * 4 * 2720, 1000) - target)
@@ -624,8 +490,6 @@ def selftest():
     print("\n  %s" % ("all faults isolated" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# ---------------------------------------------------------------------- main
 
 def load():
     paths = {"def": os.path.join(BUILD, tb.DESIGN + ".def"),

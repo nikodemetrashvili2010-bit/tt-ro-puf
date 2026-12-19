@@ -1,33 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Check that an archived build folder holds one flow run, not a mixture.
-
-Every physical number quoted in this repository comes out of a folder like
-dualarm/build_current: a DEF, a gate-level netlist, a nominal SPEF, and a
-metrics file that reports the sign-off checks. Nothing in the copying routine
-forces those four to come from the same run. After the counter-gating change
-the new GDS, DEF, SPEF and netlist were copied over and the old metrics.json
-was left sitting there, so the file saying DRC is clean was describing a build
-with 123 fewer instances than the one going to tapeout.
-
-File timestamps cannot settle it, because copying rewrites them. So the files
-have to agree with each other instead:
-
-    design name     DEF, SPEF and the netlist top module
-    instances       DEF COMPONENTS against the netlist, count and names
-    metrics         the instance count and die box the metrics file recorded
-    macros          sixteen ro_macro_hard, seen from both sides
-    parasitics      every SPEF net is a net the DEF actually has
-
-A bundle that passes is one run. That is all this proves: it says nothing about
-whether the run was good, which is what the metrics and the other verifiers are
-for.
-
-Usage:
-    python3 verify_build_bundle.py [--dir dualarm/build_current]
-    python3 verify_build_bundle.py --def A.def --netlist A.nl.v --spef A.spef
-"""
+"""Check an archived build folder holds one flow run, not a mixture."""
 
 import argparse
 import glob
@@ -50,7 +24,6 @@ MODULE_RE = re.compile(r"^\s*module\s+([\w$]+)")
 
 
 def plain(name):
-    """DEF and SPEF escape dots and brackets; the netlist escapes the whole name."""
     return name.replace("\\", "").strip()
 
 
@@ -200,7 +173,6 @@ def main(argv=None):
           "no instance changed cell" if not retyped
           else "%d disagree, e.g. %s" % (len(retyped), retyped[0]))
 
-    # DEF holds the die box in database units, metrics in microns.
     box = met.get("design__die__bbox", "")
     want = [v / 1000.0 for v in dsn["diearea"]] if dsn["diearea"] else None
     try:

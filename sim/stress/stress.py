@@ -1,23 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-#
-# Stress runs on the release netlist with every ring simulated. The gate
-# level job in test/ can only drive Arm B, because the sky130 functional
-# models give an inverter no delay and an enabled Arm A or Arm C ring is
-# then a loop that stops simulated time. make_stress_netlist.py swaps the
-# 32 cells of each ring for delayed copies with the same ports, so all 48
-# rings run here, each at its own frequency, and everything else in the
-# netlist is the real sky130 model. tb_stress.v watches all 48 ring
-# enables, all 48 ring outputs, uio[5] and uio_oe on every event.
-#
-# Slot numbering is the selector's: 0..15 Arm A, 16..31 Arm B, 32..47
-# Arm C, 48..63 nothing.
-#
-#   make                            STRESS_SEED=1 STRESS_N=150 by default
-#   make COCOTB_TESTCASE=test_random_protocol STRESS_SEED=7 STRESS_N=400
-#
-# Every run of the whole module so far: 7 of 7 on seeds 1 to 4 against
-# run 83's netlist, about three minutes each, 22 September 2026.
 
 import os
 import random
@@ -40,14 +22,7 @@ def stage_delay(slot):
 
 
 def expected_count(slot, window, clk_ns=CLK_NS):
-    """Tap rising edges the counter sees in one run, as (n, n + 1).
-
-    The tap first rises 17 stage delays after the enable and every 62
-    after that. When the enable falls the NAND is forced high one stage
-    later and a wavefront already past it still reaches the tap, at most
-    one more edge. So the count is n or n + 1, n being the edges up to
-    the moment the enable falls.
-    """
+    """Tap rising edges the counter sees in one run, as (n, n + 1)."""
     if slot >= 48:
         return (0, 0)
     d = stage_delay(slot)
@@ -118,15 +93,7 @@ async def setup(dut, clk_ns=CLK_NS, win_sel=0):
 
 
 async def pulse_start(dut, slot, hold_cycles=3, settle_cycles=3):
-    """Meet the host protocol for one start, and watch the quiet cycle.
-
-    Returns the ripple counter's value just before the window opens,
-    which is 0 unless the selector switch clocked the counter (see
-    test_restart_carries_one_count). The watch begins before the start
-    is driven, because with a long hold the window is already open by
-    the time start is dropped. A start while a run is on first waits
-    for that run's enable to fall.
-    """
+    """Meet the host protocol for one start, and watch the quiet cycle."""
     base = ui_word(slot)
     await FallingEdge(dut.clk)
     dut.ui_in.value = base
@@ -187,8 +154,6 @@ async def read_count(dut, slot):
 
 
 def check_count(slot, window, count, clk_ns=CLK_NS, where="", carried=0):
-    """The count is n or n + 1, plus whatever the counter already held
-    when the window opened (0 or 1). Returns the excess over n."""
     assert carried in (0, 1), \
         "%s: counter held %d in the quiet cycle" % (where, carried)
     lo, hi = expected_count(slot, window, clk_ns)
@@ -200,8 +165,7 @@ def check_count(slot, window, count, clk_ns=CLK_NS, where="", carried=0):
 
 
 async def measure(dut, slot, win_sel, hold_cycles=3, where=""):
-    """One measurement the way the firmware does it. Returns (count,
-    counter value in the quiet cycle)."""
+    """One measurement the way the firmware does it."""
     window = WINDOWS[win_sel]
     await FallingEdge(dut.clk)
     dut.uio_in.value = uio_word(win_sel)
@@ -218,10 +182,6 @@ async def measure(dut, slot, win_sel, hold_cycles=3, where=""):
 
 @cocotb.test(timeout_time=50, timeout_unit="us")
 async def test_power_up_deselected_no_clock(dut):
-    """Power-up with ena low and no clock: every flop is X in the model,
-    and ena alone has to shut all 48 rings and zero the pins, with no
-    clock edge and no rst_n. Then ena high without a clock changes
-    nothing, and rst_n low without a clock changes nothing either."""
     dut.clk.value = 0
     dut.rst_n.value = 1          # the worst case: no reset from the host
     dut.ena.value = 0
@@ -277,12 +237,7 @@ async def test_power_up_deselected_no_clock(dut):
 
 @cocotb.test(timeout_time=2000, timeout_unit="us")
 async def test_every_selector_value(dut):
-    """All 64 selector codes on the shortest window. The enable logic
-    depends only on active_sel[5:0] and en_window (read off the
-    netlist), so this sweep is every state it can be in, whatever the
-    flops power up as. Each real slot must raise exactly its own enable
-    once and count its own ring; a dead slot raises nothing and counts
-    zero."""
+    """All 64 selector codes on the shortest window."""
     await setup(dut)
     mon = Monitors(dut)
     for slot in range(64):
@@ -321,12 +276,6 @@ async def test_every_selector_value(dut):
 
 @cocotb.test(timeout_time=60000, timeout_unit="us")
 async def test_random_protocol(dut):
-    """Seeded random host behaviour against the reference count: normal
-    runs on every window, restarts at random points, rst_n and ena
-    dropped at random sub-cycle offsets, noise on the control pins
-    while idle and while running, short start pulses, version reads.
-    Every completed run is checked against its ring, and the monitors
-    are checked after every action."""
     rng = random.Random(SEED)
     await setup(dut)
     mon = Monitors(dut)
@@ -371,8 +320,6 @@ async def test_random_protocol(dut):
             await ClockCycles(dut.clk, 3)
             carried = await pulse_start(dut, slot, rng.randrange(3, 9))
             if action == "measure_noisy":
-                # Wiggle arm, index and byte select while the run is on.
-                # The window bits are held: they are read live by design.
                 for _ in range(rng.randrange(1, 6)):
                     await ClockCycles(dut.clk, rng.randrange(1, 40))
                     await FallingEdge(dut.clk)
@@ -410,8 +357,6 @@ async def test_random_protocol(dut):
             pin = dut.rst_n if action == "reset_mid" else dut.ena
             pin.value = 0
             await Timer(5, unit="ns")
-            # Asynchronous: 5 ns is past the two flop delays of the
-            # model and no clock edge is needed for any of it.
             assert int(dut.en_vec.value) == 0, \
                 "%s: enables %#x 5 ns after the drop" % (
                     where, int(dut.en_vec.value))
@@ -448,9 +393,6 @@ async def test_random_protocol(dut):
                         where, stored[1], count)
 
         elif action == "short_start":
-            # A start pulse shorter than the protocol asks for, at a
-            # random phase. It may or may not be sampled; whichever, the
-            # outcome must be a whole measurement or nothing.
             slot = rng.randrange(48)
             await FallingEdge(dut.clk)
             dut.uio_in.value = uio_word(0)
@@ -505,12 +447,7 @@ async def test_random_protocol(dut):
 
 @cocotb.test(timeout_time=3000, timeout_unit="us")
 async def test_window_changed_while_running(dut):
-    """The window bits are read live, not latched at start. Switching
-    from 2048 to 256 with the timer past 256 makes the run go on until
-    the 16-bit timer wraps back round to 255: about 65k cycles, one ring
-    on the whole time, the counter wrapping and the flag set. It must
-    end on its own, with one ring only, and the next run must be
-    normal."""
+    """The window bits are read live, not latched at start."""
     await setup(dut)
     mon = Monitors(dut)
     slot = 31                    # the slowest ring, 75 ps a stage
@@ -537,10 +474,6 @@ async def test_window_changed_while_running(dut):
 
 @cocotb.test(timeout_time=20000, timeout_unit="us")
 async def test_reference_clock_extremes(dut):
-    """The count scales with the reference clock: 100 MHz and 12.5 MHz
-    against the model for each ring, and the wrap: at 12.5 MHz the 2048
-    window is 164 us and the fastest ring wraps, at 100 MHz nothing
-    does on 2048."""
     for clk_ns, slots in ((10, (0, 15, 16, 31, 32, 47)), (80, (0, 31, 47))):
         clock = await setup(dut, clk_ns=clk_ns)
         mon = Monitors(dut)
@@ -576,9 +509,6 @@ async def test_reference_clock_extremes(dut):
 
 @cocotb.test(timeout_time=30000, timeout_unit="us")
 async def test_soak_all_rings_long_window(dut):
-    """Every real slot on the 2048 window back to back, then the 16384
-    overflow window on eight of them, checking counts, one-hot, and the
-    sticky flag through it all."""
     await setup(dut)
     mon = Monitors(dut)
     for slot in range(48):
@@ -595,16 +525,6 @@ async def test_soak_all_rings_long_window(dut):
 
 @cocotb.test(timeout_time=200000, timeout_unit="us")
 async def test_restart_carries_one_count(dut):
-    """The edge that takes a start does three things at once: the
-    selector flops switch the counter clock mux, the old ring's enable
-    falls, and the counter's reset is released. The mux tree has a
-    static-0 hazard (sim/mux_hazard.py lists where), so the switch
-    can clock the counter once, and a ring stopped by a restart can
-    still deliver its draining edge. Either way the new run may begin
-    with the counter at 1 and never more. This pins that bound, on
-    restarts while a ring runs and on starts from idle, and checks
-    that a second start on the same slot, which moves nothing, begins
-    at 0."""
     await setup(dut)
     mon = Monitors(dut)
     rows = []

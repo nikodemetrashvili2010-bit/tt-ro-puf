@@ -1,44 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""G.5: what Phase E published, what produced it, and whether it still holds.
-
-G.5 wants a reproducibility release where the source, GDS, DEF, SPEF and
-netlist hashes, the resolved action SHAs, the tool versions and the paper
-numbers all agree. `sim/make_release_manifest.py` already does that for the
-work that existed in July. This is the Phase E half, and it is a different
-shape, because Phase E's outputs are archived JSONs rather than a build.
-
-The question it answers is narrow and worth stating plainly: **for every
-number this phase published, which file holds it, which script wrote it, and
-which raw inputs did that script read.** If any link in that chain cannot be
-named, the number is unsupported no matter how many checks passed when it was
-written.
-
-Three things it insists on.
-
-Every archived artefact records the hashes of the files it was derived from,
-and those hashes must still match the files on disk. That is what catches an
-input being edited after the fact, which no amount of re-running the producer
-would notice because the producer would simply agree with the new input.
-
-Every producer must be in the evidence gate, and every gate command that
-regenerates an artefact must be followed by a diff against the committed
-copy. A producer nobody runs is a producer nobody checks.
-
-Every artefact must have exactly one producer. Two scripts writing the same
-file is how two answers end up under one name.
-
-It also reports what it cannot vouch for, which on this repository is the
-CI actions. They are pinned to a moving tag rather than to a commit, and a
-release manifest that stayed quiet about that would be worth less than one
-that says so.
-
-Usage:
-    python3 release_manifest.py --selftest
-    python3 release_manifest.py
-    python3 release_manifest.py --json /tmp/release.json
-"""
+"""G.5, what Phase E published, what made it and whether it still holds."""
 
 import argparse
 import collections
@@ -50,9 +13,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-# The workflow is at ci/gds.yaml in the working tree and at
-# .github/workflows/gds.yaml in the clone, because that is where GitHub
-# looks. Same file, two homes, so look in both rather than assume one.
 GATE_CANDIDATES = (os.path.join(ROOT, "ci", "gds.yaml"),
                    os.path.join(ROOT, ".github", "workflows", "gds.yaml"))
 
@@ -66,17 +26,9 @@ def find_gate():
 
 GATE = find_gate() or GATE_CANDIDATES[0]
 BUILD = os.path.join(ROOT, "dualarm", "build_current")
-# The build that goes to the shuttle. build_current stays the two-arm
-# baseline every Phase E number was read from and every gate script
-# compares against; the three-arm build G.3 step 10 extracts lands here
-# and is hashed separately, so the manifest names both the design the
-# paper measured and the design being fabricated. Absent until step 10
-# has run, and the checks say so rather than fail.
 RELEASE = os.path.join(ROOT, "dualarm", "build_armc")
 DESIGN = "tt_um_nikodemetrashvili20_ro_puf"
 
-# Which script writes which archived artefact. One producer each; the check
-# below refuses a second.
 PRODUCERS = {
     "TILE_BUDGET.json": "tile_budget.py",
     "ARMC_COST.json": "armc_cost.py",
@@ -100,41 +52,16 @@ PRODUCERS = {
     "PREDICTIONS.json": "archive_predictions.py",
 }
 
-# Written by hand and checked by a script, but not gated on a hash. The
-# runbook belongs here rather than under FROZEN: a plan that cannot be
-# revised when a step turns out to be wrong is only a way of being wrong on
-# schedule, so what is required of it is a checker, not a hash.
 AUTHORED = {"G3_RUNBOOK.json": "g3_runbook.py",
             "FLOW_SURFACE.json": "gen_placement_cfg.py",
             "G2_AMENDMENT.json": "g2_decision.py",
             "PREREG_AMENDMENT.json": "preregister.py",
             "PREREG_AMENDMENT_2.json": "preregister.py"}
-# G2_AMENDMENT.json is written by hand and nothing regenerates it. It records
-# the SHA-256 of the two files it amends, so hash_stability.py H02 is what
-# holds it to them: if G2_CRITERIA.json or G2_DECISION.json is ever edited,
-# the amendment's recorded hash stops resolving to a file in this tree and
-# the gate says so. No separate freeze check is needed for that reason.
-# PREREG_AMENDMENT.json, 18 October, is the same arrangement for G.4, with
-# one thing more: preregister.py --amendment reads it against the frozen
-# file it quotes, and H02 also holds the hash it records for
-# primary_tests.py, so the implementation of the two primary tests cannot
-# change without the gate saying so. PREREG_AMENDMENT_2.json, 21 October, is
-# the same again: --amendment reads it against both files it amends, and H02
-# holds every table hash it records, magic's ring table among them.
-# FLOW_SURFACE.json is here rather than under PRODUCERS because CI cannot
-# rebuild it. It is the flow's own run record and gds_build/ is not
-# mirrored, so --refresh-surface only runs on a machine that has the run
-# directory, the same arrangement extraction/library_sources.json has.
 
-# This script's own output. See the note where produced records are built.
 SELF = "RELEASE_MANIFEST.json"
 
-# Frozen by hand and gated on a hash rather than regenerated. These have no
-# producer on purpose and the check knows it.
 FROZEN = ("G2_CRITERIA.json", "PREREGISTRATION.json")
 
-# The raw build files Phase E reads. Nothing else in the phase touches the
-# build.
 RAW = (DESIGN + ".def", DESIGN + ".nl.v", DESIGN + ".nom.spef",
        "metrics.json", "dualarm_positions.csv",
        "dualarm_par_out.txt", "dualarm_par_ss_out.txt",
@@ -144,19 +71,6 @@ ACTION_RE = re.compile(r"uses:\s*([\w.-]+/[\w./-]+)@([\w.-]+)")
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -177,10 +91,7 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------------ reading
-
 def gate_commands(text):
-    """The archived-evidence job's command list, in order."""
     m = re.search(r"^  archived-evidence:(.*?)^  \w+:", text, re.S | re.M)
     body = m.group(1) if m else ""
     out = []
@@ -192,7 +103,6 @@ def gate_commands(text):
 
 
 def declared_sources(obj):
-    """Every {name: sha256} a produced artefact recorded about its inputs."""
     out = {}
     src = obj.get("source") if isinstance(obj, dict) else None
     if isinstance(src, dict):
@@ -214,9 +124,6 @@ def actions(text):
 
 
 def named_producers(decl):
-    """The scripts an artefact record names. One is the healthy case; the
-    record is allowed to carry a list so that a clash can be seen rather
-    than silently resolved."""
     p = decl.get("producer") if isinstance(decl, dict) else None
     if isinstance(p, str):
         return [p]
@@ -224,8 +131,6 @@ def named_producers(decl):
         return [x for x in p if isinstance(x, str)]
     return []
 
-
-# ------------------------------------------------------------------- checks
 
 def run_checks(files, produced, frozen, cmds, acts, raw_hashes, chip_dir,
                release_hashes=None):
@@ -252,8 +157,6 @@ def run_checks(files, produced, frozen, cmds, acts, raw_hashes, chip_dir,
                    "authored or frozen", not orphan,
             ", ".join(sorted(orphan)) or "none")
 
-    # Every script must appear in the gate, and every artefact regenerated in
-    # the gate must be diffed against the committed copy afterwards.
     joined = "\n".join(cmds)
     absent = [s for s in scripts if "chip/%s" % s not in joined]
     res.add("S05", "every script in chip/ runs in the evidence gate",
@@ -270,7 +173,6 @@ def run_checks(files, produced, frozen, cmds, acts, raw_hashes, chip_dir,
     res.add("S06", "every regenerated artefact is diffed against the archive",
             not undiffed, ", ".join(sorted(set(undiffed))) or "none")
 
-    # The declared input hashes must still match the files on disk.
     stale = []
     for name, decl in sorted(produced.items()):
         for key, want in sorted(decl.get("sources", {}).items()):
@@ -313,9 +215,6 @@ def run_checks(files, produced, frozen, cmds, acts, raw_hashes, chip_dir,
                 ("def", "netlist", "spef", "metrics", "positions")),
             "%d of %d found" % (len(raw_hashes), len(RAW)))
 
-    # The release build is optional until G.3 step 10 has run. Once any of
-    # it is there, all of it has to be, and it has to be a different build
-    # from the baseline, or the manifest is naming the same files twice.
     rel = release_hashes or {}
     want = ("def", "netlist", "spef", "metrics", "positions", "gds",
             "dualarm_par_out.txt", "dualarm_par_ss_out.txt",
@@ -333,8 +232,6 @@ def run_checks(files, produced, frozen, cmds, acts, raw_hashes, chip_dir,
                 "%d files hashed from dualarm/build_armc" % len(rel))
     return res
 
-
-# ----------------------------------------------------------------- fixture
 
 def fixture(mutate=None):
     files = dict((n, "h" + n) for n in
@@ -424,8 +321,6 @@ def selftest():
                   % (want, label, ", ".join(sorted(tripped)) or "nothing"))
             ok = False
 
-    # S08 and S10 report rather than gate on the fixture's own shape, so they
-    # get their faults from the other side.
     r3 = run_fixture(lambda f, p, c, a, r: [d.update(sources={})
                                             for d in p.values()])
     if set(r3.failed()) == {"S08"}:
@@ -456,8 +351,6 @@ def selftest():
     print("\n  %s" % ("all faults isolated" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# --------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -502,11 +395,6 @@ def main():
     produced = {}
     for name, prod in sorted(PRODUCERS.items()):
         p = os.path.join(HERE, name)
-        # A file cannot carry its own hash. Recording one for this manifest
-        # would mean every run disagreed with the last, and the diff in the
-        # gate would fail forever for a reason that has nothing to do with
-        # the design. Its integrity comes from the gate regenerating it and
-        # diffing, which is the same thing one level up.
         own = name == os.path.basename(a.json or "") or name == SELF
         rec = {"producer": prod,
                "sha256": None if own else files.get(name),
@@ -563,8 +451,6 @@ def main():
 
     if a.json:
         out = {"gate": "G.5", "phase": "E",
-               # Same reason as the produced record: a file cannot hold
-               # its own hash and still regenerate to itself.
                "chip_files": dict((k, None if k == SELF else v)
                                   for k, v in files.items()),
                "produced": produced,

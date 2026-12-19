@@ -1,25 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent consistency check of the predictability result. Fresh code, raw
-inputs only: the shipped build's SPEF, its position table, its lumped ngspice
-log, and the distributed-RC frequency table. It imports nothing from
-compensation.py or predictable_bits.py, so a mistake in either of those cannot
-pass this, and it hardcodes every figure that appears in the paper, the README
-and the results writeup, so editing a log without editing the prose fails here
-rather than in review.
-
-Three groups of checks. First the inputs, since a fit against the wrong ring
-nets would look fine and mean nothing. Then the correctors of paper Section 6,
-each scored leave-one-out with its own independent least-squares solver. Then
-the bit entropies of Section 7, from the normal integral.
-
-One thing is deliberately not checked against a number. The 0.062% mismatch
-estimate is an assumption carried in from sim/spice/mc, not something these
-files can produce, so what gets checked is that the reported totals really do
-follow from it and that they move the way they should when it moves.
-"""
+"""Re-derive the predictability result from raw inputs, no imports."""
 import csv
 import math
 import os
@@ -37,7 +19,7 @@ RC = os.path.join(HERE, "rc_validation.csv")
 
 NRO, NLOOP = 16, 31
 PAIRS = [(i, i + 1) for i in range(0, NRO, 2)]
-SIGMA_RING, SIGMA_LO, SIGMA_HI = 0.062, 0.051, 0.080
+SIGMA_RING, SIGMA_LO, SIGMA_HI = 0.345, 0.237, 0.438
 
 ok = fail = 0
 
@@ -52,13 +34,7 @@ def check(name, cond, detail=""):
         print(f"FAIL  {name}" + (f"   [{detail}]" if detail else ""))
 
 
-# ----------------------------------------------------------------- raw inputs
 def read_spef(path, nro=None):
-    """Per ring, total loop capacitance in fF and total loop resistance in ohms.
-
-    Written from the SPEF grammar rather than reused, so that a parser bug
-    shared with the analysis scripts cannot hide here.
-    """
     name, cap, res, cur = {}, {}, {}, None
     section = None
     with open(path) as fh:
@@ -111,7 +87,7 @@ def read_par(path):
 feat = read_spef(SPEF)
 cap = [f[0] for f in feat]
 res = [f[1] for f in feat]
-elm = [f[2] for f in feat]   # sum over loop nets of that net's R times its C
+elm = [f[2] for f in feat]
 xs = read_rows(POS, "ro", "x_um")
 ys = read_rows(POS, "ro", "y_um")
 cap_csv = read_rows(POS, "ro", "ring_cap_fF")
@@ -132,9 +108,7 @@ check("series resistance parsed as 33 resistors per loop net on average",
       all(r > 0 for r in res), "%.0f to %.0f ohm per ring" % (min(res), max(res)))
 
 
-# ----------------------------------------------------------------- correctors
 def solve(rows, y):
-    """Least squares by normal equations with partial pivoting."""
     k = len(rows[0])
     M = [[sum(r[a] * r[b] for r in rows) for b in range(k)]
          + [sum(r[a] * v for r, v in zip(rows, y))] for a in range(k)]
@@ -215,7 +189,6 @@ check("position stays weak under both parasitic models",
           for f in (f_rc, f_lumped) for v in (xs, ys, rad)))
 
 
-# ----------------------------------------------------------------- bit entropy
 def phi(z):
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
@@ -246,35 +219,41 @@ sig = sorted(r[1] for r in rows)
 alive = sorted(round(r[2], 2) for r in rows if r[2] >= 0.01)
 
 print("\n== response bits, paper Section 7 ==")
-check("sigma per pair is 0.088%", abs(SIGMA_RING * math.sqrt(2) - 0.088) < 0.0005)
-check("6 of 8 bits carry under 0.01 bits of across-die entropy", dead == 6,
+mc = [float(v) for v in re.findall(
+    r"^f0 = ([0-9.eE+-]+)",
+    open(os.path.join(HERE, "..", "mc", "mc_out.txt")).read(), re.M)]
+mc_sd = st.stdev(mc) / st.fmean(mc) * 100
+check("the 40-run Monte Carlo spreads 0.345%, the per-ring mismatch",
+      len(mc) == 40 and round(mc_sd, 3) == SIGMA_RING, "%.4f%%" % mc_sd)
+check("sigma per pair is 0.488%", abs(SIGMA_RING * math.sqrt(2) - 0.488) < 0.0005)
+check("4 of 8 bits carry under 0.01 bits of across-die entropy", dead == 4,
       "%d fixed" % dead)
-check("Arm A carries 0.46 bits of 8", round(ent, 2) == 0.46, "%.4f" % ent)
-check("design files alone guess 7.91 of 8", round(acc, 2) == 7.91, "%.4f" % acc)
-check("the two surviving bits hold 0.44 and 0.01 bits", alive == [0.01, 0.44],
-      str(alive))
+check("Arm A carries 2.32 bits of 8", round(ent, 2) == 2.32, "%.4f" % ent)
+check("design files alone guess 7.21 of 8", round(acc, 2) == 7.21, "%.4f" % acc)
+check("the other four hold 0.97, 0.87, 0.40 and 0.07 bits",
+      alive == [0.07, 0.40, 0.87, 0.97], str(alive))
 check("the two closest pairs are separated by 0.116% and 0.267%",
       (round(mags[0], 3), round(mags[1], 3)) == (0.116, 0.267),
       "%.4f %.4f" % (mags[0], mags[1]))
-check("those two sit at 1.3 and 3.0 sigma",
-      (round(sig[0], 1), round(sig[1], 1)) == (1.3, 3.0),
+check("those two sit at 0.2 and 0.5 sigma",
+      (round(sig[0], 1), round(sig[1], 1)) == (0.2, 0.5),
       "%.2f %.2f" % (sig[0], sig[1]))
-check("the third smallest pair is 0.69% and 7.9 sigma",
-      (round(mags[2], 2), round(sig[2], 1)) == (0.69, 7.9),
+check("the third smallest pair is 0.69% and 1.4 sigma",
+      (round(mags[2], 2), round(sig[2], 1)) == (0.69, 1.4),
       "%.4f %.2f" % (mags[2], sig[2]))
-check("the five widest pairs span 1.16% to 3.67%, or 13 to 42 sigma",
+check("the five widest pairs span 1.16% to 3.67%, or 2.4 to 7.5 sigma",
       (round(mags[3], 2), round(mags[7], 2)) == (1.16, 3.67)
-      and (round(sig[3]), round(sig[7])) == (13, 42),
-      "%.2f-%.2f%%, %.0f-%.0f sigma" % (mags[3], mags[7], sig[3], sig[7]))
+      and (round(sig[3], 1), round(sig[7], 1)) == (2.4, 7.5),
+      "%.2f-%.2f%%, %.2f-%.2f sigma" % (mags[3], mags[7], sig[3], sig[7]))
 
 wide, narrow = bits_for(SIGMA_HI), bits_for(SIGMA_LO)
-check("the sampling interval gives 0.30 to 0.69 bits of entropy",
+check("0.237% to 0.438% gives 1.84 to 2.68 bits of entropy",
       (round(sum(r[2] for r in narrow), 2),
-       round(sum(r[2] for r in wide), 2)) == (0.30, 0.69),
+       round(sum(r[2] for r in wide), 2)) == (1.84, 2.68),
       "%.3f to %.3f" % (sum(r[2] for r in narrow), sum(r[2] for r in wide)))
-check("the sampling interval gives 7.84 to 7.95 bits guessed",
+check("and 7.08 to 7.40 bits guessed",
       (round(sum(r[3] for r in wide), 2),
-       round(sum(r[3] for r in narrow), 2)) == (7.84, 7.95),
+       round(sum(r[3] for r in narrow), 2)) == (7.08, 7.40),
       "%.3f to %.3f" % (sum(r[3] for r in wide), sum(r[3] for r in narrow)))
 check("more mismatch always leaves more entropy",
       sum(r[2] for r in wide) > ent > sum(r[2] for r in narrow))
@@ -284,15 +263,15 @@ same = sum(1 for a, b in zip(rows, lump) if (a[0] > 0) == (b[0] > 0))
 flipped = {i for i, (a, b) in enumerate(zip(rows, lump))
            if (a[0] > 0) != (b[0] > 0)}
 survivors = {i for i, r in enumerate(rows) if r[2] >= 0.01}
-closest = set(sorted(range(len(PAIRS)), key=lambda i: abs(rows[i][0]))[:2])
+closest = set(sorted(range(len(PAIRS)), key=lambda i: abs(rows[i][0]))[:4])
 check("the lumped model agrees with the full network on all 8 signs",
       same == 8, "%d agree" % same)
 check("no pair reverses between the two parasitic models",
       not flipped, "reversed %s" % sorted(flipped))
-check("the bits that keep entropy are the two closest pairs",
+check("the bits that keep entropy are the four closest pairs",
       survivors == closest, "survivors %s, closest %s"
       % (sorted(survivors), sorted(closest)))
-cap_bits = [(cap[b] - cap[a]) for a, b in PAIRS]   # lighter ring runs faster
+cap_bits = [(cap[b] - cap[a]) for a, b in PAIRS]
 cap_same = sum(1 for r, c in zip(rows, cap_bits) if (r[0] > 0) == (c > 0))
 cap_flip = {i for i, (r, c) in enumerate(zip(rows, cap_bits))
             if (r[0] > 0) != (c > 0)}
@@ -306,11 +285,6 @@ check("the capacitance attack is thinnest on the pair that keeps the most entrop
          max(range(len(PAIRS)), key=lambda i: rows[i][2])))
 check("a pair with no separation at all carries exactly one bit",
       all(abs(hbin(phi(0.0)) - 1.0) < 1e-12 for _ in PAIRS))
-
-# ------------------------------------------------------- compensated bits, 7.4
-# Section 6 subtracts the layout term, Section 7 counts the bits. Section 7.2
-# does both at once, so the numbers it quotes have to follow from the same two
-# solvers used above and not from a third one hiding in compensated_bits.py.
 
 
 def loo_resid(cols, yv):
@@ -342,15 +316,17 @@ cdead = sum(1 for r in crow if r[2] < 0.01)
 check("the corrected residual is still Section 6's 0.183%",
       abs(math.sqrt(sum(r * r for r in comp) / NRO) - 0.183) < 0.0015,
       "%.4f%%" % math.sqrt(sum(r * r for r in comp) / NRO))
-check("compensation raises entropy from 0.46 to 2.91 bits of 8",
-      round(cent, 2) == 2.91, "%.4f" % cent)
-check("the attacker applying the same correction still calls 7.19 of 8",
-      round(cacc, 2) == 7.19, "%.4f" % cacc)
-check("effectively fixed bits fall from 6 to 1", cdead == 1, "%d fixed" % cdead)
+check("compensation raises entropy from 2.32 to 7.39 bits of 8",
+      round(cent, 2) == 7.39, "%.4f" % cent)
+check("a reader applying the same correction calls 5.09 of 8",
+      round(cacc, 2) == 5.09, "%.4f" % cacc)
+check("effectively fixed bits fall from 4 to 0", cdead == 0, "%d fixed" % cdead)
 check("compensation helps: more entropy and a worse attacker than uncorrected",
       cent > ent and cacc < acc)
-check("and does not rescue it: still far from a coin flip",
-      cent < 4.0 and cacc > 6.0)
+check("which is 66% of what a reader held above guessing",
+      round(100 * (acc - cacc) / (acc - 4.0)) == 66,
+      "%.1f%%" % (100 * (acc - cacc) / (acc - 4.0)))
+check("and a reader is still over a bit above guessing", cacc > 5.0)
 flip = sum(1 for u, c in zip(rows, crow) if (u[0] > 0) != (c[0] > 0))
 check("5 of the 8 predicted signs flip under compensation", flip == 5,
       "%d flipped" % flip)
@@ -365,33 +341,26 @@ check("the full 16-ring fit is the optimistic case, not the reported one",
 
 cnar = sum(r[2] for r in bits_from(comp, SIGMA_LO))
 cwid = sum(r[2] for r in bits_from(comp, SIGMA_HI))
-check("the sampling interval gives 2.36 to 3.67 compensated bits",
-      (round(cnar, 2), round(cwid, 2)) == (2.36, 3.67),
+check("0.237% to 0.438% gives 6.82 to 7.61 compensated bits",
+      (round(cnar, 2), round(cwid, 2)) == (6.82, 7.61),
       "%.3f to %.3f" % (cnar, cwid))
-check("the compensated total is the more mismatch-sensitive of the two",
-      (cwid - cnar) > (sum(r[2] for r in bits_for(SIGMA_HI))
-                       - sum(r[2] for r in bits_for(SIGMA_LO))),
-      "spans %.2f bits against %.2f"
-      % (cwid - cnar, sum(r[2] for r in bits_for(SIGMA_HI))
-         - sum(r[2] for r in bits_for(SIGMA_LO))))
+cgue = (sum(r[3] for r in bits_from(comp, SIGMA_HI)),
+        sum(r[3] for r in bits_from(comp, SIGMA_LO)))
+check("and a reader at 4.87 to 5.51",
+      (round(cgue[0], 2), round(cgue[1], 2)) == (4.87, 5.51),
+      "%.3f to %.3f" % cgue)
 
 capr = loo_resid([cap], y)
 capent = sum(r[2] for r in bits_from(capr, SIGMA_RING))
-check("capacitance alone leaves 0.190% and only 1.56 bits",
+check("capacitance alone leaves 0.190% and 6.81 bits",
       abs(math.sqrt(sum(r * r for r in capr) / NRO) - 0.190) < 0.0015
-      and round(capent, 2) == 1.56,
+      and round(capent, 2) == 6.81,
       "%.4f%%, %.3f bits" % (math.sqrt(sum(r * r for r in capr) / NRO), capent))
-check("a 4% change in residual moves the entropy total by more than half",
-      abs(cent - capent) / cent > 0.4,
+check("a 4% change in residual moves the entropy total by 0.58 bits",
+      round(cent - capent, 2) == 0.58,
       "0.190%% -> %.2f bits against 0.183%% -> %.2f bits" % (capent, cent))
 
 
-# ------------------------------------------------- matched-macro arm, 8.2
-# Section 8.2 replaces an assumption with a measurement: the sixteen hardened
-# instances were said to carry zero routing offset because they share one
-# internal layout, and they do not quite, because each one carries its own
-# enable and output route at the top level. These checks rebuild the spread,
-# the direction test and the bits from the three archived per-instance logs.
 print("\n== matched-macro arm, paper Section 8.2 ==")
 
 ARMB = {"tt": os.path.join(HERE, "armb_instances_out.txt"),
@@ -401,7 +370,6 @@ WANT_ARMB_PTP = {"tt": 0.00251, "ss": 0.00014, "ff": 0.00085}
 
 
 def read_instances(path):
-    """The sixteen instance frequencies and the no-route reference, in MHz."""
     txt = open(path, errors="ignore").read()
     got = {n: float(v) for n, v in
            re.findall(r"^(f_\w+)\s*=\s*(-?[0-9.]+(?:[eE][+-]?\d+)?)", txt, re.M)}
@@ -420,9 +388,6 @@ for corner in ("tt", "ss", "ff"):
     check("Arm B spreads %.5f%% peak to peak at %s" % (WANT_ARMB_PTP[corner], corner),
           abs(ptp - WANT_ARMB_PTP[corner]) < 5e-5, "%.5f%%" % ptp)
 
-# A passive route adds capacitance and cannot remove any, so loading can only
-# slow a ring down. Instances above the no-route reference are the proof that
-# the residual is not the routes.
 for corner in ("tt", "ff"):
     up = sum(1 for v in armb[corner] if v > armb_ref[corner])
     check("at %s some instances read faster than the no-route reference, which "
@@ -440,16 +405,13 @@ armb_d = [armb_c[a] - armb_c[b] for a, b in PAIRS]
 armb_ent = sum(hbin(phi(d / (SIGMA_RING * math.sqrt(2)))) for d in armb_d)
 armb_acc = sum(max(phi(d / (SIGMA_RING * math.sqrt(2))),
                    1 - phi(d / (SIGMA_RING * math.sqrt(2)))) for d in armb_d)
-check("Arm B keeps 8.00 of 8 bits where Arm A keeps 0.46",
+check("Arm B keeps 8.00 of 8 bits where Arm A keeps 2.32",
       round(armb_ent, 2) == 8.00 and armb_ent < 8.0, "%.4f bits" % armb_ent)
-check("the design files guess 4.02 of Arm B's 8 bits against 7.91 of Arm A's",
-      round(armb_acc, 2) == 4.02, "%.4f of 8" % armb_acc)
+check("the design files guess 4.00 of Arm B's 8 bits against 7.21 of Arm A's",
+      round(armb_acc, 2) == 4.00, "%.4f of 8" % armb_acc)
 check("no Arm B bit is effectively fixed",
       all(hbin(phi(d / (SIGMA_RING * math.sqrt(2)))) > 0.99 for d in armb_d))
 
-# Nothing in the design database predicts the leftover. Position is included
-# because Arm B sits on a regular grid, which is where a fitted surface has its
-# best chance.
 inst = {int(r["instance"]): r for r in
         csv.DictReader(open(os.path.join(HERE, "instance_parasitics.csv")))}
 en_c = [float(inst[k]["en_cap_fF"]) for k in range(NRO)]
@@ -466,10 +428,6 @@ check("Arm A's own corrector removes 89.5% where Arm B's removes nothing",
       (1 - loo([cap, res], y) / base) > 0.89 > (1 - best_armb / armb_sd))
 
 
-# ------------------------------------------------- cross-build transfer, 6.2
-# Section 6.2 asks whether the model has to be fitted on the victim. These
-# checks refit it on the first build, which is a different RTL revision on an
-# independent placement, and apply it to the shipped build without refitting.
 print("\n== cross-build transfer, paper Section 6.2 ==")
 
 FIRST_SPEF = os.path.join(HERE, "first_build",
@@ -497,11 +455,6 @@ check("the two slopes agree to a tenth of a percent",
 
 
 def transfer(train_cols, train_y, apply_cols, n):
-    """Fit on one build, predict another, recentre, return the residual sd.
-
-    Recentring is what lets the attacker skip the victim's mean frequency, and
-    it is also why a constant offset in the features cannot change the answer.
-    """
     beta = solve(design(train_cols, len(train_y)), train_y)
     p = [beta[0] + sum(b * c[i] for b, c in zip(beta[1:], apply_cols))
          for i in range(n)]
@@ -532,16 +485,14 @@ acc_tr = sum(phi((1 if v > 0 else -1) * u / (SIGMA_RING * math.sqrt(2)))
              for u, v in zip(d_true, d_tr))
 check("the transferred model calls all 8 bits the way the full simulation does",
       agree_tr == 8, "%d of 8" % agree_tr)
-check("so it guesses the same 7.91 of 8 as exact extraction",
-      round(acc_tr, 2) == 7.91, "%.4f of 8" % acc_tr)
+check("so it guesses the same 7.21 of 8 as exact extraction",
+      round(acc_tr, 2) == 7.21, "%.4f of 8" % acc_tr)
 
-# Two rings of somebody else's build are enough, which is the cost statement.
 pred_2 = transfer([cap_a[:2]], centred(f_a)[:2], [cap], NRO)
 d_2 = [pred_2[a] - pred_2[b] for a, b in PAIRS]
 check("a slope fitted on two rings of the other build still calls all 8",
       sum(1 for u, v in zip(d_true, d_2) if (u > 0) == (v > 0)) == 8)
 
-# The control. Keep every capacitance, shuffle which ring owns it.
 rot_c = cap[7:] + cap[:7]
 pred_sh = transfer([cap_a], centred(f_a), [rot_c], NRO)
 r_sh = st.pstdev([t - p for t, p in zip(y, pred_sh)])
@@ -553,12 +504,6 @@ check("and it stops calling the bits",
       "%d of 8" % sum(1 for u, v in zip(d_true, d_sh) if (u > 0) == (v > 0)))
 
 
-# ----------------------------------------------- pairing policy, Section 7.3
-# pairing_policy.py enumerates every pairing recursively. Nothing here does:
-# the optimum comes from a bitmask dynamic program, which is a different
-# algorithm reaching the same answer, and the counts come from an iterative
-# walk with its own stack. The corner logs are re-read here too, so a mistake
-# in that script's parser or its recursion cannot pass this.
 print("\n== pairing policy, paper Section 7.3 ==")
 
 CORNERS = ["noise_vdd_1620_out.txt", "noise_vdd_1980_out.txt",
@@ -600,8 +545,6 @@ check("the eight pairs the design built see 0.017% to 0.165%",
       abs(min(env_des) - 0.017) < 0.001 and abs(max(env_des) - 0.165) < 0.001,
       "%.4f%% to %.4f%%" % (min(env_des), max(env_des)))
 
-# The margin Section 5.7 quotes, against the right denominator. Section 7.3
-# corrects it, so both the old figure and the new one are checked here.
 y_lu = centred(f_lumped)
 close_lu = min((abs(y_lu[a] - y_lu[b]), a, b) for a, b in PAIRS_T)
 close_rc = min((abs(y[a] - y[b]), a, b) for a, b in PAIRS_T)
@@ -631,15 +574,6 @@ check("its own envelope puts it back at 6.7x, the tightest of the eight",
 
 
 def pair_score(a, b, sigma=SIGMA_RING):
-    """Attacker accuracy, across-die entropy, and P(the box flips it).
-
-    Both rings are put in index order first. Accuracy and entropy do not care
-    which way round a pair is written, but the drift interval does: LO and HI
-    are the extremes of dep[i] - dep[j] and pairing them with a separation
-    computed the other way round negates one and not the other. A rule that
-    sorts rings by frequency hands pairs over in whatever order the sort left
-    them, so this is not hypothetical.
-    """
     i, j = (a, b) if a < b else (b, a)
     sp = sigma * math.sqrt(2.0)
     d = y[i] - y[j]
@@ -657,35 +591,33 @@ def total(m, sigma=SIGMA_RING):
 
 
 acc_d, ent_d, uns_d = total(PAIRS_T)
-check("the pairing that was built calls 7.91 of 8", round(acc_d, 2) == 7.91,
+check("the pairing that was built calls 7.21 of 8", round(acc_d, 2) == 7.21,
       "%.4f" % acc_d)
-check("and carries 0.46 bits of entropy, matching Section 7",
-      abs(ent_d - ent) < 1e-9 and round(ent_d, 2) == 0.46, "%.4f" % ent_d)
-check("and 0.06 expected unstable bits", round(uns_d, 2) == 0.06, "%.4f" % uns_d)
+check("and carries 2.32 bits of entropy, matching Section 7",
+      abs(ent_d - ent) < 1e-9 and round(ent_d, 2) == 2.32, "%.4f" % ent_d)
+check("and 0.08 expected unstable bits", round(uns_d, 2) == 0.08, "%.4f" % uns_d)
 
-# The bound argued before the search: which pairs could hide a bit at all.
 band = [k for k in ENV if abs(y[k[0]] - y[k[1]]) < SP]
 usable = [k for k in band if abs(y[k[0]] - y[k[1]]) > ENV[k]]
-check("only 3 of the 120 candidate pairs sit under one sigma",
-      len(band) == 3, "%d" % len(band))
-check("all 3 are still clear of their own drift envelope",
-      len(usable) == 3, "%d" % len(usable))
-check("and they are three pairs of the same three rings, 6, 9 and 13",
-      sorted({r for k in usable for r in k}) == [6, 9, 13],
-      "rings " + ",".join(map(str, sorted({r for k in usable for r in k}))))
-check("so no two of them are disjoint and a pairing can use one",
-      all(set(u) & set(v) for u in usable for v in usable))
+check("18 of the 120 candidate pairs sit under one sigma",
+      len(band) == 18, "%d" % len(band))
+check("all 18 are still clear of their own drift envelope",
+      len(usable) == 18, "%d" % len(usable))
+
+
+def most_disjoint(pairs, used=frozenset()):
+    best = 0
+    for i, (a, b) in enumerate(pairs):
+        if a not in used and b not in used:
+            best = max(best, 1 + most_disjoint(pairs[i + 1:], used | {a, b}))
+    return best
+
+
+check("and a pairing can use 7 of them at once",
+      most_disjoint(sorted(usable)) == 7, "%d" % most_disjoint(sorted(usable)))
 
 
 def dp_min_leakage(sigma=SIGMA_RING):
-    """Least-leaky pairing by dynamic programming over subsets of rings.
-
-    The lowest ring still free has to be paired with something, so trying each
-    partner and solving the remaining subset covers every pairing while only
-    ever touching 2**16 subsets. It never enumerates a pairing, which is the
-    point of it being here: pairing_policy.py finds this number by walking all
-    two million, and if the two agree the walk is not skipping any.
-    """
     memo = {0: (0.0, ())}
 
     def solve_mask(mask):
@@ -709,25 +641,21 @@ def dp_min_leakage(sigma=SIGMA_RING):
 
 best_acc, best_m = dp_min_leakage()
 be, bent, buns = total(best_m)
-check("the least-leaky pairing of all 2027025 calls 7.28 of 8",
-      round(best_acc, 2) == 7.28 and abs(be - best_acc) < 1e-9,
+check("the least-leaky pairing of all 2027025 calls 5.27 of 8",
+      round(best_acc, 2) == 5.27 and abs(be - best_acc) < 1e-9,
       "%.4f" % best_acc)
-check("it carries 2.69 bits and costs 0.32 expected unstable bits",
-      round(bent, 2) == 2.69 and round(buns, 2) == 0.32,
+check("it carries 6.72 bits and costs 0.14 expected unstable bits",
+      round(bent, 2) == 6.72 and round(buns, 2) == 0.14,
       "%.4f bits, %.4f unstable" % (bent, buns))
-check("so the whole free parameter is worth 0.62 bits to the attacker",
-      abs((acc_d - best_acc) - 0.62) < 0.005, "%.4f" % (acc_d - best_acc))
-check("which is 16% of the 3.91 bits he holds above guessing",
-      abs(100 * (acc_d - best_acc) / (acc_d - 4.0) - 16) < 1.0,
+check("so the best pairing takes 1.94 bits off a reader",
+      abs((acc_d - best_acc) - 1.94) < 0.005, "%.4f" % (acc_d - best_acc))
+check("which is 60% of the 3.21 bits a reader holds above guessing",
+      round(acc_d - 4.0, 2) == 3.21
+      and round(100 * (acc_d - best_acc) / (acc_d - 4.0)) == 60,
       "%.1f%%" % (100 * (acc_d - best_acc) / (acc_d - 4.0)))
 
 
 def walk(n):
-    """Every pairing, iteratively, as a running (accuracy, instability).
-
-    An explicit stack rather than a recursion, so a fault in pairing_policy.py's
-    generator cannot be reproduced here by accident.
-    """
     start = (1 << n) - 1
     stack = [(start, 0.0, 0.0)]
     while stack:
@@ -757,8 +685,8 @@ check("the iterative walk counts 15!! = 2027025 pairings", n_all == 2027025,
       "%d" % n_all)
 check("and finds the same minimum the dynamic program did",
       abs(seen_min - best_acc) < 1e-9, "%.6f against %.6f" % (seen_min, best_acc))
-check("89460 pairings beat the built one on leakage and stability at once",
-      n_dom == 89460, "%d, %.3f%%" % (n_dom, 100.0 * n_dom / n_all))
+check("135012 pairings beat the built one on leakage and stability at once",
+      n_dom == 135012, "%d, %.3f%%" % (n_dom, 100.0 * n_dom / n_all))
 
 
 def by_rank(rank, rule):
@@ -771,9 +699,9 @@ def by_rank(rank, rule):
     return [(s[i], s[len(s) - 1 - i]) for i in range(h)]
 
 
-for rule, want_a, want_e, want_u in (("neighbour", 7.40, 2.19, 0.30),
+for rule, want_a, want_e, want_u in (("neighbour", 5.38, 6.73, 0.16),
                                      ("split", 8.00, 0.00, 0.00),
-                                     ("extremal", 7.67, 0.92, 0.14)):
+                                     ("extremal", 7.24, 1.87, 0.07)):
     ta, te, tu = total(by_rank(y, rule))
     check("the %s rule calls %.2f, carries %.2f bits, costs %.2f unstable"
           % (rule, want_a, want_e, want_u),
@@ -788,7 +716,6 @@ check("no closed-form rule reaches the enumerated optimum",
       % (min(total(by_rank(y, r))[0] for r in ("neighbour", "split", "extremal")),
          best_acc))
 
-# Choosing the pairing from the extraction instead of from a simulation.
 _b = solve(design([cap_a], NRO_A), f_a)
 pred_f = [_b[0] + _b[1] * c for c in cap]
 swaps = sum(1 for i in range(NRO) for j in range(i + 1, NRO)
@@ -798,10 +725,9 @@ check("the transferred model puts 1 of the 120 ring pairs the wrong way round",
 for rule in ("neighbour", "split", "extremal"):
     a_p = total(by_rank(pred_f, rule))[0]
     a_t = total(by_rank(y, rule))[0]
-    check("choosing the %s pairing from the extraction alone costs nothing"
-          % rule, abs(a_p - a_t) < 0.005, "%.4f against %.4f" % (a_p, a_t))
+    check("choosing the %s pairing from the extraction alone costs under 0.1 bits"
+          % rule, abs(a_p - a_t) < 0.1, "%.4f against %.4f" % (a_p, a_t))
 
-# The other build, where the same rule is worth four times as much.
 ya_c = centred(f_a)
 
 
@@ -817,10 +743,10 @@ def total_a(m):
 
 idx_a = [(i, i + 1) for i in range(0, NRO_A, 2)]
 nb_a = by_rank(ya_c, "neighbour")
-check("on the 32-ring build the built order calls 16.00 of 16",
-      round(total_a(idx_a)[0], 2) == 16.00, "%.4f" % total_a(idx_a)[0])
-check("and the neighbour rule takes it to 13.32",
-      round(total_a(nb_a)[0], 2) == 13.32, "%.4f" % total_a(nb_a)[0])
+check("on the 32-ring build the built order calls 15.34 of 16",
+      round(total_a(idx_a)[0], 2) == 15.34, "%.4f" % total_a(idx_a)[0])
+check("and the neighbour rule takes it to 9.93",
+      round(total_a(nb_a)[0], 2) == 9.93, "%.4f" % total_a(nb_a)[0])
 _ga = sorted(ya_c)
 _gb = sorted(y)
 _ma = st.median([_ga[i + 1] - _ga[i] for i in range(NRO_A - 1)])
@@ -830,12 +756,6 @@ check("twice the rings halves the median gap, 0.218% to 0.130%",
       "%.4f%% and %.4f%%" % (_mb, _ma))
 
 
-# ------------------------------------------------------------ release build
-# Everything above is the two-arm baseline in build_current, which is what the
-# paper measured. The chip going to the shuttle is run 83's three-arm build in
-# build_armc: the same 512 Arm A cells at the same coordinates, wired again by
-# the router. These checks hold the README's figures for that build. Its own
-# SPEF parser, so a mistake in read_spef above cannot pass here as well.
 print("\n== the release build, dualarm/build_armc ==")
 REL = os.path.join(PROJ, "dualarm", "build_armc")
 REL_SPEF = os.path.join(REL, "tt_um_nikodemetrashvili20_ro_puf.nom.spef")
@@ -843,7 +763,6 @@ REL_RC = os.path.join(HERE, "rc_validation_3arm.csv")
 
 
 def loop_caps(path, prefix):
-    """fF on n[0]..n[30] per ring for one arm's instance prefix."""
     txt = open(path).read()
     num = {m.group(2).replace("\\", ""): m.group(1)
            for m in re.finditer(r"^\*(\d+)\s+(\S+)\s*$", txt, re.M)}
@@ -869,7 +788,6 @@ check("every release ring is slower under the full RC network",
 
 
 def arm_a_places(path):
-    """Arm A cell name -> (x, y, orientation) from a DEF's COMPONENTS."""
     comp = re.search(r"^COMPONENTS \d+ ;(.*?)^END COMPONENTS",
                      open(path).read(), re.S | re.M).group(1)
     return {n.replace("\\", ""): (x, y, o) for n, x, y, o in re.findall(
@@ -910,27 +828,27 @@ check("ordering the release rings by capacitance alone gets all 8 signs",
 
 r3 = bits_for(SIGMA_RING, r3_rc)
 r3_ent, r3_acc = sum(r[2] for r in r3), sum(r[3] for r in r3)
-check("the release build's Arm A holds 0.07 bits of 8",
-      round(r3_ent, 2) == 0.07, "%.4f" % r3_ent)
-check("and the design files call 7.99 of 8", round(r3_acc, 2) == 7.99,
+check("the release build's Arm A holds 1.86 bits of 8",
+      round(r3_ent, 2) == 1.86, "%.4f" % r3_ent)
+check("and the design files call 7.39 of 8", round(r3_acc, 2) == 7.39,
       "%.4f" % r3_acc)
-check("7 of 8 release bits carry under 0.01 bits",
-      sum(1 for r in r3 if r[2] < 0.01) == 7)
+check("4 of 8 release bits carry under 0.01 bits",
+      sum(1 for r in r3 if r[2] < 0.01) == 4)
 r3_mag = sorted(abs(r[0]) for r in r3)
 r3_sig = sorted(r[1] for r in r3)
-check("its two closest pairs are 0.212% and 0.316% apart, 2.4 and 3.6 sigma",
+check("its two closest pairs are 0.212% and 0.316% apart, 0.4 and 0.6 sigma",
       (round(r3_mag[0], 3), round(r3_mag[1], 3)) == (0.212, 0.316)
-      and (round(r3_sig[0], 1), round(r3_sig[1], 1)) == (2.4, 3.6),
+      and (round(r3_sig[0], 1), round(r3_sig[1], 1)) == (0.4, 0.6),
       "%.4f %.4f, %.2f %.2f" % (r3_mag[0], r3_mag[1], r3_sig[0], r3_sig[1]))
 r3_wide, r3_narrow = bits_for(SIGMA_HI, r3_rc), bits_for(SIGMA_LO, r3_rc)
-check("the sampling interval gives 0.02 to 0.22 bits on the release build",
+check("0.237% to 0.438% gives 1.50 to 2.19 bits on the release build",
       (round(sum(r[2] for r in r3_narrow), 2),
-       round(sum(r[2] for r in r3_wide), 2)) == (0.02, 0.22),
+       round(sum(r[2] for r in r3_wide), 2)) == (1.50, 2.19),
       "%.3f to %.3f" % (sum(r[2] for r in r3_narrow),
                         sum(r[2] for r in r3_wide)))
-check("and 7.97 to 8.00 bits guessed",
+check("and 7.28 to 7.56 bits guessed",
       (round(sum(r[3] for r in r3_wide), 2),
-       round(sum(r[3] for r in r3_narrow), 2)) == (7.97, 8.00),
+       round(sum(r[3] for r in r3_narrow), 2)) == (7.28, 7.56),
       "%.3f to %.3f" % (sum(r[3] for r in r3_wide),
                         sum(r[3] for r in r3_narrow)))
 
@@ -959,8 +877,6 @@ check("a rotated release frequency vector does not reproduce its entropy",
       "%.3f against %.3f"
       % (sum(r[2] for r in bits_for(SIGMA_RING, rot3)), r3_ent))
 
-# Arm C, the hand-placed arm, first simulated on 2026-09-20 from the same SPEF
-# with gen_rc_decks.py --arm C. Same method as Arm A above.
 REL_RC_C = os.path.join(HERE, "rc_validation_armc.csv")
 c_cap = loop_caps(REL_SPEF, "u_puf.u_core.g_armc[%d].u_roc.")
 c_cap_csv = read_rows(REL_RC_C, "ro", "ring_cap_fF")
@@ -978,7 +894,6 @@ check("Arm C runs 566.9 to 579.4 MHz under full RC, 2.19% peak to peak",
       (round(min(c_rc), 1), round(max(c_rc), 1), round(p2p(c_rc), 2))
       == (566.9, 579.4, 2.19),
       "%.2f %.2f %.3f" % (min(c_rc), max(c_rc), p2p(c_rc)))
-# M4's shape: sd of the sixteen frequencies in MHz, Arm C over Arm A.
 c_sd, a_sd = st.pstdev(c_rc), st.pstdev(r3_rc)
 check("Arm C's frequency sd is 0.36 of Arm A's in the same build, in MHz",
       round(c_sd / a_sd, 2) == 0.36,
@@ -988,24 +903,54 @@ check("Arm C reads 11010110 under both parasitic models",
       "RC %s, lumped %s" % (sign_string(c_rc), sign_string(c_lumped)))
 cb = bits_for(SIGMA_RING, c_rc)
 c_mag = min(abs(r[0]) for r in cb)
-check("Arm C's closest pair is 0.321% apart, 3.7 sigma",
+check("Arm C's closest pair is 0.321% apart, 0.7 sigma",
       (round(c_mag, 3), round(c_mag / (SIGMA_RING * math.sqrt(2)), 1))
-      == (0.321, 3.7),
+      == (0.321, 0.7),
       "%.4f" % c_mag)
-check("so Arm C holds 0.00 bits of 8 and the design files call 8.00",
+check("so Arm C holds 3.00 bits of 8 and the design files call 7.23",
       (round(sum(r[2] for r in cb), 2), round(sum(r[3] for r in cb), 2))
-      == (0.00, 8.00),
+      == (3.00, 7.23),
       "%.4f, %.4f" % (sum(r[2] for r in cb), sum(r[3] for r in cb)))
-cw = bits_for(SIGMA_HI, c_rc)
-check("even at the top of the mismatch interval Arm C holds under 0.05 bits",
-      sum(r[2] for r in cw) < 0.05, "%.4f" % sum(r[2] for r in cw))
+cw, cn = bits_for(SIGMA_HI, c_rc), bits_for(SIGMA_LO, c_rc)
+check("0.237% to 0.438% gives Arm C 1.75 to 3.96 bits, 6.92 to 7.61 guessed",
+      (round(sum(r[2] for r in cn), 2), round(sum(r[2] for r in cw), 2),
+       round(sum(r[3] for r in cw), 2), round(sum(r[3] for r in cn), 2))
+      == (1.75, 3.96, 6.92, 7.61),
+      "%.3f %.3f %.3f %.3f" % (sum(r[2] for r in cn), sum(r[2] for r in cw),
+                               sum(r[3] for r in cw), sum(r[3] for r in cn)))
 
-# ------------------------------------------ Arm B on the release routes
-# Section 8.2 asked of run 83's routes, and the runs that took its one new
-# answer apart, armb3/tol/. Read here with read_instances above and the
-# logs' own printed frequencies, not with matched_arm.py or
-# armb_residual.py, which read the same logs through analyze_instance.py
-# and the waveform crossings.
+
+
+def best_called(f):
+    m = st.fmean(f)
+    memo = {0: 0.0}
+
+    def go(mask):
+        if mask not in memo:
+            i = (mask & -mask).bit_length() - 1
+            rest = mask & ~(1 << i)
+            memo[mask] = min(
+                go(rest & ~(1 << j))
+                + phi(abs(f[i] - f[j]) / m * 100 / (SIGMA_RING * math.sqrt(2)))
+                for j in range(NRO) if (rest >> j) & 1)
+        return memo[mask]
+
+    return go((1 << NRO) - 1)
+
+
+def called(f, pairs):
+    m = st.fmean(f)
+    return sum(phi(abs(f[a] - f[b]) / m * 100 / (SIGMA_RING * math.sqrt(2)))
+               for a, b in pairs)
+
+
+for arm, f, caps, want in (("A", r3_rc, r3_cap, (6.72, 5.60)),
+                           ("C", c_rc, c_cap, (5.27, 4.69))):
+    got = (round(called(f, by_rank(caps, "neighbour")), 2),
+           round(best_called(f), 2))
+    check("release Arm %s, rings paired by capacitance call %.2f, the best "
+          "pairing %.2f" % ((arm,) + want), got == want, "%.2f, %.2f" % got)
+
 print("\n== matched-macro arm on the release routes, armb3/ ==")
 RB = os.path.join(HERE, "armb3")
 rb, rb_ref = {}, {}
@@ -1027,8 +972,8 @@ rb_d = [rb_tt[a] - rb_tt[b] for a, b in PAIRS]
 rb_ent = sum(hbin(phi(d / (SIGMA_RING * math.sqrt(2)))) for d in rb_d)
 rb_acc = sum(max(phi(d / (SIGMA_RING * math.sqrt(2))),
                  1 - phi(d / (SIGMA_RING * math.sqrt(2)))) for d in rb_d)
-check("taken as it stands, Arm B keeps 7.9996 of 8 bits and a reader calls "
-      "4.03", (round(rb_ent, 4), round(rb_acc, 2)) == (7.9996, 4.03),
+check("taken as it stands, Arm B keeps 8.00 of 8 bits and a reader calls "
+      "4.01", (round(rb_ent, 2), round(rb_acc, 2)) == (8.00, 4.01),
       "%.5f, %.4f" % (rb_ent, rb_acc))
 
 TOL = os.path.join(RB, "tol")
@@ -1058,8 +1003,6 @@ def alone_f(name, key):
     return float(re.search(r"^%s\s*=\s*(\S+)" % key, txt, re.M).group(1))
 
 
-# The logs print seven digits, 100 Hz at 570 MHz, so 0.18 ppm is as fine
-# as this reads; the crossings in armb_residual.py go further.
 for setting, ring in (("s1", "k08"), ("s2", "k08"), ("s3", "k08"),
                       ("s2", "k14")):
     fr = alone_f("r_%s" % setting, "f_r")
@@ -1073,10 +1016,6 @@ for setting, ring in (("s1", "k08"), ("s2", "k08"), ("s3", "k08"),
               % (setting, ring), abs(gap) < 0.2, "%+.2f ppm" % gap)
 
 
-# ----------------------------------------------------------------- control
-# A check that cannot fail is not a check. Break the link between each ring's
-# frequency and its own parasitics by rotating the feature vectors, and the
-# capacitance corrector has to lose its advantage.
 print("\n== scrambled control ==")
 rot = 5
 cap_s = cap[rot:] + cap[:rot]

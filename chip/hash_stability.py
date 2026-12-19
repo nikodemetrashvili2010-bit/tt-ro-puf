@@ -1,74 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Every hash this repo records has to be of the bytes a checkout produces,
-not the bytes on the machine that recorded them.
-
-The two are not the same. `.gitattributes` opens with `* text=auto`, so git
-rewrites CRLF to LF on the way into a commit, and a file that is CRLF on a
-Windows disk is LF in every checkout of it. Hash the disk copy and the number
-recorded is one CI can never reproduce.
-
-Not hypothetical. `dualarm/src/ro_macro_hard.lef` is CRLF here and LF after a
-checkout, 1387 bytes against 1325, and `chip/tile_budget.py` hashed the raw
-bytes. `TILE_BUDGET.json` has carried the Windows hash since 31 August. The
-evidence gate went red on the first push after that and stayed red for five
-pushes, and since the gate had only ever been run on this machine and inside
-the local clone, which hold the same CRLF file, nothing here disagreed with
-anything.
-
-So the question is asked from the other side. This script does not recompute
-what a producer computed. It takes every SHA-256 written into a chip artefact
-and asks which file that number belongs to, hashing each file three ways: as
-it sits on disk, as a checkout would store it, and as it would look if
-somebody stripped carriage returns from it without asking whether it was
-text. Which of the three matches says what happened.
-
-Checks:
-
-  H01  every recorded hash is of the bytes a checkout produces
-  H02  every recorded hash belongs to a file in the tree
-  H03  every recorded file's extension is declared in .gitattributes
-  H04  every explicit .gitattributes rule agrees with the bytes it covers
-  H05  no recorded file sits somewhere .gitignore excludes
-
-H01 carries two faults rather than one. A hash of the disk copy and a hash of
-a binary file with its carriage returns stripped are the same property seen
-twice, they resolve through different indexes and they want different fixes,
-so the check names which of the two it found instead of splitting in half.
-
-What "binary" means here is git's definition, not mine. The first version of
-this script used half of it. A NUL in the first 8000 bytes is half the rule:
-git
-also refuses the conversion on a file carrying a carriage return that no line
-feed follows, because stripping CRLF out of something that uses bare CR as a
-separator would eat data. `sim/spice/gono/ctrl2.txt` and `par2.txt` are ngspice
-logs with 1521 and 1644 bare carriage returns and no NUL at all, so git has
-always stored them verbatim. Declaring `*.txt text eol=lf` without noticing
-that told git to convert them, which moved two archived evidence blobs, and
-`verify_provenance.py` said so. H04 knows both halves now and those two files
-carry a `-text` line of their own.
-
-The invariant that lets a producer get away with the heuristic. A producer
-hashing a file cannot read .gitattributes, so it applies git's heuristic and
-nothing else. That is only correct while no explicit rule contradicts the
-heuristic, which is exactly what H04 requires. H03 and H04 together are what
-make the short rule inside `sha256_file` the right one.
-
-Scope. `extraction/INPUT_MANIFEST.json` is deliberately out. It pins 25
-third-party files under `extraction/inputs/`, gitignored on purpose and never
-mirrored, so H02 and H05 would both fire on it for a reason that is not a
-fault. `spef_census.py --verify-archive` holds that side.
-
-H05 reads `.gitignore` as plain names and directory names only. Wildcards,
-negations and anchored paths are counted and printed rather than silently
-treated as harmless, because a pattern this script cannot judge is a gap in
-the check and should look like one.
-
-Usage:
-    python3 hash_stability.py --selftest
-    python3 hash_stability.py
-"""
+"""Every hash this repo records has to be of the bytes a checkout gives,
+not the bytes on the machine that recorded it."""
 
 import argparse
 import hashlib
@@ -79,18 +13,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# Directory names never walked, all for one reason: CI will not have them, so
-# a hash that resolves only in here is a hash CI cannot reproduce. `runs` and
-# `inputs` are build output and third-party downloads, `tt` is the vendored
-# Tiny Tapeout tooling the clone gitignores, and anything starting with an
-# underscore is this machine's audit and staging scratch.
 SKIP_DIRS = {".git", "runs", "inputs", "tt", "tt_submission", "node_modules",
              "sim_build"}
 
 HEXHASH = re.compile(r"\b[0-9a-f]{64}\b")
 
-# git reads the first 8000 bytes looking for a NUL before deciding a file is
-# binary. Match that rather than inventing a rule.
 SNIFF = 8000
 
 
@@ -103,19 +30,12 @@ def to_lf(blob):
 
 
 def looks_binary(blob):
-    """git's own reading of the bytes, both halves of it. A NUL in the sniff
-    window, or any carriage return with no line feed behind it."""
     if b"\x00" in blob[:SNIFF]:
         return True
     return blob.count(b"\r") != blob.count(b"\r\n")
 
 
 def checkout_bytes(blob, declared):
-    """The bytes a checkout of this file would hold.
-
-    `declared` is "text", "binary", or None for a file .gitattributes has no
-    explicit rule for, in which case `* text=auto` decides and the NUL sniff
-    is what decides it."""
     if declared == "binary":
         return blob
     if declared is None and looks_binary(blob):
@@ -123,13 +43,7 @@ def checkout_bytes(blob, declared):
     return to_lf(blob)
 
 
-# --------------------------------------------------------------- attributes
-
 def parse_gitattributes(text):
-    """Return [(pattern, kind)] for the explicit rules, kind text or binary.
-
-    `* text=auto` is not a rule in this sense. It says let git guess, and what
-    H03 exists for is to stop anything important resting on the guess."""
     rules = []
     for line in text.splitlines():
         line = line.split("#")[0].strip()
@@ -149,7 +63,6 @@ def parse_gitattributes(text):
 
 
 def declared_kind(relpath, rules):
-    """Last matching rule wins, which is git's own precedence."""
     base = os.path.basename(relpath)
     kind = None
     for pattern, k in rules:
@@ -161,19 +74,12 @@ def declared_kind(relpath, rules):
 
 
 def extension_key(relpath):
-    """What H03 names. A file with a suffix is judged by the suffix and one
-    without by its own name, because that is how .gitattributes can speak
-    about it at all."""
     base = os.path.basename(relpath)
     ext = os.path.splitext(base)[1]
     return ext if ext else base
 
 
-# ------------------------------------------------------------------ ignores
-
 def parse_gitignore(text):
-    """Plain names and directory names only. Everything else goes into the
-    second list so the caller can report what it could not judge."""
     plain, skipped = [], []
     for line in text.splitlines():
         line = line.split("#")[0].strip()
@@ -197,8 +103,6 @@ def ignored(relpath, plain):
     return None
 
 
-# -------------------------------------------------------------------- trees
-
 def walk_tree(root):
     out = []
     for d, dirs, files in os.walk(root):
@@ -213,7 +117,6 @@ def walk_tree(root):
 
 
 def artefact_paths(root):
-    """The files whose recorded hashes this script answers for."""
     out = []
     chip = os.path.join(root, "chip")
     if os.path.isdir(chip):
@@ -227,11 +130,6 @@ def artefact_paths(root):
 
 
 def collect_recorded(root, artefacts):
-    """hash -> set of artefacts that write it.
-
-    Read as text, not as JSON. A hash is a hash wherever in the structure it
-    sits, and a reader that walks the schema has to be taught every new shape
-    a producer invents."""
     rec = {}
     for rel in artefacts:
         with open(os.path.join(root, rel), "r", encoding="utf-8",
@@ -246,22 +144,6 @@ DECLARE_KEY = "_hashes_not_in_this_tree"
 
 
 def declared_external(root, artefacts):
-    """hash -> (artefact, reason), from each artefact's own declaration.
-
-    Some recorded hashes are of files that are not here and are not meant to
-    be. chip/FLOW_SURFACE.json pins five LibreLane source files at two tags,
-    which live in another repository, and chip/PLACEMENT_CFG.json records
-    the hash of a fallback rendering that is deliberately not committed.
-    Without a way to say so, H02 fires on both and the only ways out are to
-    stop recording the hashes or to stop running the check.
-
-    The declaration sits in the artefact, under one well known key, beside
-    the thing it is about. That is the one piece of schema this script
-    knows, against a docstring that otherwise refuses to walk one, and the
-    trade is deliberate: the alternative is a table of hash values in here
-    that goes stale the moment a producer runs.
-
-    H06 is what stops the key being a hiding place."""
     import json
     out = {}
     for rel in artefacts:
@@ -282,7 +164,6 @@ def declared_external(root, artefacts):
 
 
 def index_tree(root, files, rules):
-    """relpath -> dict of the three hashes plus what the bytes actually are."""
     idx = {}
     for rel in files:
         try:
@@ -299,8 +180,6 @@ def index_tree(root, files, rules):
                     "binaryish": looks_binary(blob)}
     return idx
 
-
-# ------------------------------------------------------------------- checks
 
 class Results(object):
     def __init__(self):
@@ -386,9 +265,6 @@ def run_checks(recorded, idx, ignore_plain, artefacts, external=None):
     hiding = sorted("%s declared in %s is %s"
                     % (h[:12], external[h][0], ", ".join(resolved[h]))
                     for h in external if h in resolved)
-    # No second half about a declaration nothing uses: collect_recorded
-    # reads the artefact as text, so the declaration block records its own
-    # hashes and that check could never fire.
     res.add("H06", "every hash declared as not in this tree is absent from "
                    "it", not hiding,
             "; ".join(hiding) or "%d declared, all absent" % len(external))
@@ -399,8 +275,6 @@ def run_checks(recorded, idx, ignore_plain, artefacts, external=None):
 
     return res, resolved, named
 
-
-# ------------------------------------------------------------------ fixture
 
 FIX_ATTR = """* text=auto
 
@@ -416,16 +290,11 @@ FIX_IGNORE = """# fixture
 scratch
 """
 
-# b.lef is CRLF on purpose and its recorded hash is the LF one. It is the
-# reason the fixture exists at all: without it a clean run would pass H01
-# having never met the case H01 is about.
 FIX_A = b"module a;\nendmodule\n"
 FIX_B = b"MACRO x\r\n  SIZE 1 BY 2 ;\r\nEND x\r\n"
 FIX_G = b"gds\x00\r\nbytes\x00\n"
 FIX_D = b"opaque\x00\r\npayload\n"
 FIX_I = b"module ignored;\nendmodule\n"
-# bare carriage returns and not one NUL, the ngspice shape. Declared -text
-# against the *.log rule above, which is what H04 has to accept.
 FIX_L = b"step 1\rstep 2\rstep 3\ndone\n"
 
 
@@ -559,8 +428,6 @@ def selftest():
                       else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# --------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

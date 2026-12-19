@@ -1,38 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Fast-corner check of the 32-to-1 selection path, hardware item 2.
-
-One oscillator at a time reaches the counter through a synthesized selector, and
-a fixed delay through that selector is harmless because a delay does not change
-a frequency. What would not be harmless is a path that narrows or swallows a
-pulse, because then the count depends on routing instead of on the oscillator,
-which is the confound this chip exists to measure.
-
-The selector is not a tidy tree. Read out of the routed netlist, the 32 sources
-reach `sel_ro` through three to five cells of mixed type, a221o_2, a22o_2,
-a21o_2, a211o_2, mux4_2 and a final o21a_2, and no two arms are wired the same
-way. That asymmetry is the reason for checking every source rather than one.
-
-Each deck here carries the real cells of one source's path, taken from the
-routed netlist, with each intermediate net loaded by its own total capacitance
-from the routed SPEF. Side inputs are held at the levels that open that path.
-The stimulus is the same for all 32: the extracted Arm B ring from
-`ro_macro_matched.spice`, which at the fast corner runs near the 888 MHz the
-corner sweep found, so the edge shape driving the selector is a real ring edge
-rather than an invented one. Holding the stimulus fixed means any difference
-between the 32 results belongs to the path.
-
-The deck ends in the same first ripple stage the flop sweep used, a real
-dfrtp_2 wired as a toggle, so the question asked is the one the design relies
-on: does every edge that leaves the oscillator arrive at the counter.
-
-Run (WSL, after the usual PDK_ROOT and PDK exports):
-    python3 gen_mux_sweep.py --output-dir /tmp/muxsweep --corner ff
-    cd /tmp/muxsweep
-    for f in mux_*.spice; do python3 <gono>/../run_ngspice.py "$f" --log "${f%.spice}.log"; done
-    python3 <gono>/analyze_mux_sweep.py /tmp/muxsweep
-"""
+"""Fast corner check of the 32-to-1 selection path, hardware item 2."""
 
 import argparse
 import os
@@ -52,44 +21,19 @@ TEMPLATE = os.path.join(HERE, "ro_macro_matched.spice")
 
 TARGET = r"\u_puf.u_core.sel_ro"
 
-# Same corner definitions as gen_dualarm_decks.py and gen_flop_sweep.py.
 CORNERS = {
     "tt": dict(section="tt", temp=27,  supply=1.80),
     "ss": dict(section="ss", temp=100, supply=1.60),
     "ff": dict(section="ff", temp=-40, supply=1.95),
 }
 
-T_END_NS = 42.0      # ring starts at 2 ns, so about 30 edges to count
-T_CTRL_NS = 16.0     # a blocked path only has to prove it stays quiet
-T_STEP_PS = 1        # 1 ps, fine enough to time a 500 ps level
+T_END_NS = 42.0
+T_CTRL_NS = 16.0
+T_STEP_PS = 1
 
 OUT_PINS = {"X", "Y", "Q", "Q_N", "COUT", "SUM", "HI", "LO", "out"}
 PWR_PINS = {"VPWR", "VGND", "VPB", "VNB"}
 
-# Pin order of every cell a selector path can contain, taken from the sky130
-# high-density SPICE library, plus what the other inputs must be for the named
-# data pin to pass. AND-OR and OR-AND cells are non-inverting on every data pin,
-# so sel_ro follows the ring rather than its complement.
-# What each selector cell computes, and therefore what the other inputs must be
-# for the named data pin to reach the output. Only the boolean function is
-# written down here. The pin ORDER is never assumed: it is read from the PDK's
-# own subckt line at generation time, because getting an order wrong by hand is
-# exactly the kind of silent error this whole check exists to catch.
-#
-#   a221o  X = (A1 & A2) | (B1 & B2) | C1
-#   a22o   X = (A1 & A2) | (B1 & B2)
-#   a21o   X = (A1 & A2) | B1
-#   a211o  X = (A1 & A2) | B1 | C1
-#   o21a   X = (A1 | A2) & B1
-#   mux4   X = A0..A3 chosen by S1:S0
-#   mux2   X = A0 or A1 chosen by S
-#
-# Every one of these is non-inverting on every data pin, so sel_ro follows the
-# ring rather than its complement, and the first counter flop sees ring edges.
-#
-# A useful property of setting side inputs this way: if any of these assignments
-# were wrong, the cell would hold its output constant and the deck would deliver
-# zero edges, which the analyzer fails on. A mistake here cannot pass quietly.
 CELLS = {
     "sky130_fd_sc_hd__a221o_2": {
         "A1": {"A2": 1, "B1": 0, "B2": 0, "C1": 0},
@@ -111,19 +55,11 @@ CELLS = {
         "A2": {"A1": 1, "B1": 0, "C1": 0},
         "B1": {"A1": 0, "A2": 0, "C1": 0},
         "C1": {"A1": 0, "A2": 0, "B1": 0}},
-    # Entered at B1 an o21a_2 passes with either A1 or A2 high, and the
-    # two do not time the same. Both builds hold A2 high and A1 low there:
-    # _356_ on the two-arm build, all sixteen Arm B paths, and _447_ on the
-    # release build, C00 to C03. This line had A1 until 2026-10-10, so the
-    # two-arm archive in mux/ and the B00 and B15 boundary decks were made
-    # with the other input high. --check-sides holds this table to the
-    # netlist's own decode.
     "sky130_fd_sc_hd__o21a_2": {
         "A1": {"A2": 0, "B1": 1},
         "A2": {"A1": 0, "B1": 1},
         "B1": {"A1": 0, "A2": 1}},
     "sky130_fd_sc_hd__a21bo_2": {
-        # X = (A1 & A2) | ~B1_N
         "A1": {"A2": 1, "B1_N": 1},
         "A2": {"A1": 1, "B1_N": 1}},
     "sky130_fd_sc_hd__and3_2": {
@@ -131,11 +67,9 @@ CELLS = {
         "B": {"A": 1, "C": 1},
         "C": {"A": 1, "B": 1}},
     "sky130_fd_sc_hd__and3b_2": {
-        # X = ~A_N & B & C
         "B": {"A_N": 0, "C": 1},
         "C": {"A_N": 0, "B": 1}},
     "sky130_fd_sc_hd__o21ba_2": {
-        # X = (A1 | A2) & ~B1_N
         "A1": {"A2": 0, "B1_N": 0},
         "A2": {"A1": 0, "B1_N": 0}},
     "sky130_fd_sc_hd__mux4_2": {
@@ -148,20 +82,6 @@ CELLS = {
         "A1": {"S": 1, "A0": 0}},
 }
 
-# The side value that blocks a path instead of opening it, used by --control.
-# Forcing the final cell's data pin to be ignored must yield a silent output.
-#
-# Not every data pin can be blocked from the side. A pin that enters an
-# AND-OR cell as a bare OR term, a211o's B1 and C1, a221o's C1, a21o's
-# B1, reaches the output whatever the other pins do; on the chip those
-# pins are driven by the decode upstream, so the real block sits one cell
-# earlier. The two-arm selector never ended a path on one of these. The
-# three-arm one ends 32 of 48 on a211o's B1 or C1, and the first control
-# run through it produced edges on all 32 because the block was being
-# applied to a pin it could not hold. The control now blocks at the last
-# cell on the path that can block, and leaves the cells after it open, so
-# a silent output also shows those open cells generate nothing on their
-# own.
 UNBLOCKABLE = {
     ("sky130_fd_sc_hd__a211o_2", "B1"),
     ("sky130_fd_sc_hd__a211o_2", "C1"),
@@ -184,12 +104,6 @@ BLOCK = {
 
 
 def read_pin_order(lib_path):
-    """Pin order of every cell in the decks, straight out of the PDK.
-
-    Nothing about cell pin order is written down in this file. If the library
-    ever reorders a port, or if a cell is missing, this raises instead of
-    quietly building a deck that wires the wrong pins together.
-    """
     order = {}
     want = set(CELLS) | {"sky130_fd_sc_hd__inv_1", "sky130_fd_sc_hd__dfrtp_2"}
     with open(lib_path, encoding="utf-8", errors="replace") as fh:
@@ -228,11 +142,6 @@ def read_netlist(path):
 
 
 def read_spef_caps(path):
-    """Total capacitance per net, in farads, keyed by netlist-style name.
-
-    The D_NET header already carries the net's total, which is the same lumped
-    convention gen_decks.py uses, so nothing is re-derived here.
-    """
     names, caps = {}, {}
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -251,18 +160,11 @@ def read_spef_caps(path):
 
 
 def spef_key(netlist_name):
-    """Netlist escaped identifier to the name the SPEF uses.
-
-    OpenROAD drops the leading backslash of a Verilog escaped identifier and
-    then backslash-escapes each dot and bracket inside it, so
-    `\\u_puf.u_core.sel_ro` is written `u_puf\\.u_core\\.sel_ro`.
-    """
     n = netlist_name[1:] if netlist_name.startswith("\\") else netlist_name
     return re.sub(r'([.\[\]])', r'\\\1', n)
 
 
 def find_paths(insts, loads):
-    """Forward walk from each oscillator output to sel_ro, data path only."""
     import collections
 
     def walk(start):
@@ -294,9 +196,6 @@ def find_paths(insts, loads):
     for i in range(16):
         src = insts["u_rob%d" % i][1]["out"]
         out.append(("B%02d" % i, src, walk(src)))
-    # Arm C exists only in the three-arm build. Its buffers sit under
-    # g_armc[i].u_roc, so the two-arm netlist has none and the list stays
-    # at 32, which keeps the archived decks regenerating byte for byte.
     for i in range(16):
         key = "\\u_puf.u_core.g_armc[%d].u_roc.u_buf" % i
         if key in insts:
@@ -306,13 +205,11 @@ def find_paths(insts, loads):
 
 
 def node(net):
-    """A net name ngspice will accept."""
     n = net[1:] if net.startswith("\\") else net
     return re.sub(r'[^A-Za-z0-9_]', "_", n)
 
 
 def stimulus(corner):
-    """The parasitic half of the matched-macro deck, up to and including b_out."""
     keep = []
     for line in open(TEMPLATE, encoding="utf-8").read().splitlines():
         s = line.strip()
@@ -325,7 +222,7 @@ def stimulus(corner):
         elif s.startswith("Ven "):
             keep.append("Ven EN 0 PULSE(0 %g 2n 50p 50p 1 2)" % corner["supply"])
         elif s.startswith("Xa_") or s.startswith("Ca_"):
-            continue                      # control ring not needed here
+            continue
         elif s.startswith((".save", ".tran", ".control", "meas ", "let ", "print ",
                            ".endc", ".end")):
             break
@@ -335,7 +232,6 @@ def stimulus(corner):
 
 
 def build(tag, src_net, path, caps, corner, order, control=False):
-    """One deck: this oscillator's real selector cells into a real first flop."""
     v = corner["supply"]
     lines = stimulus(corner)
     lines.append("")
@@ -420,20 +316,6 @@ def build(tag, src_net, path, caps, corner, order, control=False):
     return "\n".join(lines) + "\n", missing
 
 
-# --- the table against the netlist, --check-sides ---------------------------
-#
-# Every tie in CELLS is a claim about the chip: with this oscillator selected,
-# this side input sits at this level. Until 2026-10-10 nothing tested it, and
-# the o21a_2 line was wrong on both builds from the first sweep on. This works
-# the levels out of the netlist's own decode and fails on any tie that
-# disagrees.
-#
-# A level is 0, 1 or None for unknown. The selection register is the only
-# state that gets set; every other flop is unknown and so is the running ring.
-# A stopped ring's output is low. Its NAND holds n[0] high once the enable
-# drops and fifteen inverters bring the tap n[15] down, the same in
-# ro_macro.v, ro_armc.v and the hard macro's own netlist.
-
 def _and(*v):
     return 0 if 0 in v else (None if None in v else 1)
 
@@ -462,8 +344,8 @@ LOGIC = {
     "clkdlybuf4s18": lambda p: p["A"],
     "clkdlybuf4s25": lambda p: p["A"],
     "clkdlybuf4s50": lambda p: p["A"],
-    "dlygate4sd1":   lambda p: p["A"],      # hold buffers, which start "dl"
-    "dlygate4sd2":   lambda p: p["A"],      # like a latch and are not one
+    "dlygate4sd1":   lambda p: p["A"],
+    "dlygate4sd2":   lambda p: p["A"],
     "dlygate4sd3":   lambda p: p["A"],
     "dlymetal6s2s":  lambda p: p["A"],
     "dlymetal6s4s":  lambda p: p["A"],
@@ -490,7 +372,6 @@ LOGIC = {
 
 
 def net_levels(insts, ring_slot, sel_bits, slot):
-    """Level of any net with oscillator `slot` selected and its window open."""
     drivers = {}
     for name, (cell, pins) in insts.items():
         for pin, net in pins.items():
@@ -501,13 +382,13 @@ def net_levels(insts, ring_slot, sel_bits, slot):
     def level(net):
         if net in memo:
             return memo[net]
-        memo[net] = None                     # a loop reads as unknown
+        memo[net] = None
         if net in ring_slot:
             v = None if ring_slot[net] == slot else 0
         elif net in sel_bits:
             v = (slot >> sel_bits[net]) & 1
         elif net not in drivers:
-            v = None                         # a pin of the project
+            v = None
         else:
             name, opin = drivers[net]
             cell, pins = insts[name]
@@ -518,7 +399,7 @@ def net_levels(insts, ring_slot, sel_bits, slot):
                 v = LOGIC[base]({p: level(n) for p, n in pins.items()
                                  if p not in OUT_PINS and p not in PWR_PINS})
             elif re.match(r'(df|dl|sdf|edf)', base):
-                v = None                     # state nobody set
+                v = None
             else:
                 raise SystemExit("--check-sides: no logic written for %s (%s)"
                                  % (cell, name))
@@ -532,7 +413,6 @@ def slot_of(tag):
 
 
 def check_sides(build_dir, cells=None):
-    """Every CELLS tie on every path, held to the netlist's own decode."""
     cells = CELLS if cells is None else cells
     netlist = os.path.join(build_dir, os.path.basename(NETLIST))
     insts, loads = read_netlist(netlist)
@@ -562,7 +442,6 @@ def check_sides(build_dir, cells=None):
 
 
 def selftest():
-    """Plant wrong ties and a missing cell; each has to be caught, alone."""
     import copy
     builds = {"two-arm": os.path.join(ROOT, "dualarm", "build_current"),
               "release": os.path.join(ROOT, "dualarm", "build_armc")}
@@ -641,7 +520,7 @@ def main():
 
     lib = args.lib
     if lib is None:
-        lib = str(sky130_spice_paths()[1])   # same resolution run_ngspice.py uses
+        lib = str(sky130_spice_paths()[1])
     order = read_pin_order(lib)
 
     build_dir = os.path.abspath(args.build)

@@ -1,83 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The sky130 cell library, read from the published views rather than typed.
-
-Split out of `extraction/ring_topology.py` on 2026-09-07, which is where all
-of the parsing and evaluating below was written and where it had grown that
-file to 1641 lines. Three scripts wanted the same thing and two of them had
-left a note saying so:
-
-  chip/armc_cost.py       a frozenset of ten sky130 output pin names, typed
-                          by hand, with a comment saying the proper
-                          derivation "belongs in extraction/cell_library.py
-                          when that module is split out"
-  chip/lint_rtl.py        declares every stub port `inout`, with a comment
-                          saying "Direction belongs to
-                          extraction/cell_library.py when that module is
-                          split out"
-  extraction/ring_topology.py   had it, and was too long
-
-A.1 was corrected for exactly this habit: it decided pin direction and
-sequentiality from two tables written by hand, and the tables happened to be
-right. An unchecked table that happens to be right is still an assumption.
-
-## Two manifests, on purpose
-
-`library_sources.json` was assembled on 2026-08-20 for the two Phase A
-shuttle targets and its numbers are quoted in A.3 and A.4. It is not
-reopened. Its 43 views cover 35 of the 51 masters in
-`dualarm/build_current`'s netlist, so on its own it cannot answer a question
-about this project's own chip.
-
-`library_sources_design.json` is the other sixteen, from the same repository
-at the same commit. Together they are the library, and
-`extraction/CELL_LIBRARY.json` is what the union derives. That file is
-committed and mirrored; the views themselves are not, because
-`extraction/inputs/` is gitignored. So the emit runs here and the checks run
-in CI, the same arrangement `spef_census.py --verify-archive` has.
-
-## What the split found
-
-`evaluate_cell` called an output sequential when it was driven through a UDP,
-because on the 43 views the only UDPs were `udp_dff$P` and `udp_dff$PR` and
-the two ideas coincided. They do not. `mux2` and `mux4` are driven through
-`udp_mux_2to1` and `udp_mux_4to2`, which hold no state at all, and the first
-run over the wider library called both of them sequential.
-
-Nothing downstream was wrong, because what the loop finder needs is "this
-evaluator cannot tell you the arcs", and that is true of a mux UDP as much as
-of a flip flop. But the name was wrong and so was the sentence the report
-printed. So there are two sets now: `opaque`, an output whose arcs cannot be
-derived, which is what cuts an arc; and `sequential`, the subset driven
-through a state element. On the 43 views they are the same set, which is why
-Phase A's numbers do not move.
-
-Which UDPs hold state is read off the library rather than remembered: four
-distinct UDPs appear across all 59 views, two flip flops and two muxes, and
-L03 fails on a UDP that matches neither rule instead of guessing.
-
-Checks:
-
-  L01  every declared view is the declared bytes
-  L02  every view URL is pinned to a forty character commit
-  L03  every UDP the library uses is classified, state or combinational
-  L04  no cell the A.1 name markers miss holds state
-  L05  every input has an arc class to every output that is not opaque
-  L06  the derived output pins sit inside A.1's table and none is an input
-  L07  the two manifests declare no cell twice
-  L08  the archive covers every master this project's own netlist uses
-
-L08 is the one the split was for. `armc_cost.py` reads the archive now, and
-L08 is what makes that safe: the day a synthesis run picks a cell nobody
-fetched, the gate says so instead of the cost model quietly misreading a
-driver as a sink.
-
-    python3 extraction/cell_library.py --selftest
-    python3 extraction/cell_library.py --verify-archive
-    python3 extraction/cell_library.py --emit          # needs inputs/
-
-"""
+"""The sky130 cell library, read from the published views rather than typed."""
 
 import argparse
 import collections
@@ -96,22 +20,14 @@ LIBDIR = os.path.join(HERE, "inputs", "sky130_fd_sc_hd")
 ARCHIVE = os.path.join(HERE, "CELL_LIBRARY.json")
 SCHEMA = "phaseA-cell-library/1"
 
-# The netlist L08 asks the archive to cover. Committed and mirrored, unlike
-# the views, so this check runs in CI.
 DESIGN_NETLIST = os.path.join(
     ROOT, "dualarm", "build_current",
     "tt_um_nikodemetrashvili20_ro_puf.nl.v")
 MASTER_RX = re.compile(r"^\s*(sky130_fd_sc_hd__\w+)\s", re.M)
 
-# A UDP holding state. Read off the library: the only UDPs in all 59 views
-# are udp_dff$P, udp_dff$PR, udp_dff_p, udp_dff_pr, udp_mux_2to1 and
-# udp_mux_4to2. L03 fails on one that matches neither rule.
 STATE_UDP = ("dff", "dlatch", "dlrtp", "sr")
 COMBINATIONAL_UDP = ("mux", "pwrgood", "isolatch")
 
-# Verilog gate primitives the cell functional views are built from. A view that
-# used anything else would still parse and every arc below would be wrong, so
-# the parser refuses instead of guessing.
 PRIMITIVES = {
     "not": lambda v: 1 - v[0],
     "buf": lambda v: v[0],
@@ -125,20 +41,11 @@ PRIMITIVES = {
 CONSTANTS = {"pullup": 1, "pulldown": 0}
 UDP_PREFIX = "sky130_fd_sc_hd__udp_"
 
-# An arc class. POS and NEG are the two a loop can be counted through; BIN is a
-# non-monotone input such as an xor's, where "inverting" has no answer, and
-# NONE is an input the output does not depend on.
 POS, NEG, BIN, NONE = "pos", "neg", "bin", "none"
 
-# A cell with more inputs than this would make the truth table the wrong tool.
-# The widest cell either shuttle design uses has five.
 MAX_CELL_INPUTS = 8
 
 
-# A.1's ring census decided pin direction and sequentiality from two tables it
-# wrote by hand. Nothing here uses them; they are re-checked against what the
-# published cell views actually say, because an unchecked table that happens to
-# be right is still an assumption.
 A1_OUT_PINS = frozenset({"X", "Y", "Q", "Q_N", "COUT", "COUT_N", "SUM",
                          "HI", "LO"})
 A1_SEQ_MARKERS = ("__df", "__sdf", "__edf", "__dl", "__sedf", "__sdl")
@@ -157,10 +64,6 @@ def sha256_file(path):
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-# --------------------------------------------------------------------------
-# the standard cell library
 
 
 class CellError(Exception):
@@ -183,9 +86,6 @@ class Cell(object):
         self.supplies = supplies
         self.instances = instances
         self.arcs = {}
-        # Two different ideas that coincide on the 43 Phase A views.
-        # opaque: this evaluator cannot derive the arcs, so they are
-        # cut. sequential: the subset driven through a state element.
         self.opaque = set()
         self.sequential = set()
         self.pins = set(inputs) | set(outputs)
@@ -195,14 +95,7 @@ class Cell(object):
 
 
 def parse_cell(text, source=""):
-    """Read one functional view into a Cell.
-
-    The views are uniform: a module, its port directions, some local wires and
-    a flat list of Verilog gate primitives. Anything that does not fit that
-    shape raises rather than being skipped, because a cell that silently lost
-    an instance would give an output no input reaches, and the truth table
-    would report an arc class of NONE for every pin.
-    """
+    """Read one functional view into a Cell."""
     body = strip_comments(text)
     match = re.search(r"`celldefine(.*?)`endcelldefine", body, re.S)
     if not match:
@@ -246,14 +139,7 @@ def parse_cell(text, source=""):
 
 
 def evaluate_cell(cell):
-    """Fill in the cell's arc classes by walking its own truth table.
-
-    Small enough to be exact: the widest cell in either design has five inputs,
-    so this evaluates at most thirty-two rows and reads the answer off rather
-    than pattern-matching a cell name. An input is inverting when raising it
-    never raises the output and lowers it somewhere, non-inverting the other
-    way round, and neither when it does both, which is what an xor's inputs do.
-    """
+    """Fill in the cell's arc classes by walking its own truth table."""
     if len(cell.inputs) > MAX_CELL_INPUTS:
         raise CellError("%s has %d inputs, over the limit"
                         % (cell.name, len(cell.inputs)))
@@ -327,14 +213,7 @@ class Library(object):
         self.files = files
 
     def base(self, master):
-        """Drop the drive strength. sky130_fd_sc_hd__inv_2 -> ...__inv.
-
-        Drive strength changes the transistors and not the pins or the
-        function, so the functional views are published per base cell. Nothing
-        here reads the strength, which is the point: two rings built from the
-        same cells at different strengths come out of this identical, and the
-        difference between them is A.5's problem, not this script's.
-        """
+        """Drop the drive strength."""
         if "__" not in master:
             return None
         head, tail = master.split("__", 1)
@@ -389,8 +268,6 @@ def read_library(directory=LIBDIR, sources=SOURCES, report=None):
                          [o for o in c.outputs if o not in c.opaque])
                          for c in cells.values()),
                      ", ".join("%s %d" % kv for kv in sorted(classes.items())))
-        # A.1 wrote both of these down as tables and they were never checked
-        # against the library they describe. They hold, for these cells.
         out_pins = sorted({p for c in cells.values() for p in c.outputs})
         in_pins = {p for c in cells.values() for p in c.inputs}
         report.check("the A.1 output-pin table covers the derived directions",
@@ -400,11 +277,6 @@ def read_library(directory=LIBDIR, sources=SOURCES, report=None):
         by_marker = {c.name for c in cells.values()
                      if any(m in c.name for m in A1_SEQ_MARKERS)}
         derived = {c.name for c in cells.values() if c.sequential}
-        # The direction that can cost a ring. A cell the markers wrongly call
-        # sequential only removes arcs, so it can lose a loop and never invent
-        # one; a cell they miss would fuse a design's whole clocked side into
-        # one feedback region. The other direction is recorded below instead of
-        # being checked, because on this library it is not empty.
         report.check("no cell the A.1 markers miss holds state",
                      derived <= by_marker,
                      "%d hold state, %d markers match" % (len(derived),
@@ -413,20 +285,11 @@ def read_library(directory=LIBDIR, sources=SOURCES, report=None):
     return Library(cells, supplies, digests)
 
 
-# --------------------------------------------------------------------------
-# what the library is, across both manifests
-
-
 DERIVED_UTC = "2026-09-07"
 
 
 def is_state_udp(kind):
-    """True for a UDP that holds state, False for one that does not.
-
-    Raises on a UDP matching neither rule instead of picking one, because
-    guessing wrong in the False direction fuses a design's whole clocked
-    side into one feedback region.
-    """
+    """True for a UDP that holds state, False for one that does not."""
     tail = kind[len(UDP_PREFIX):].lower()
     if any(m in tail for m in STATE_UDP):
         return True
@@ -526,10 +389,6 @@ def read_archive(path=None):
         return json.load(handle)
 
 
-# --------------------------------------------------------------------------
-# checks
-
-
 class Results(object):
     def __init__(self):
         self.rows = []
@@ -556,20 +415,10 @@ class Report(object):
 
 
 def run_checks(doc, decls, netlist=None, digests=None, dupes=()):
-    """Every claim the archive makes, re-derived from the archive.
-
-    digests is the sha256 of each view as read off disk, and is None in
-    --verify-archive mode where the views are not present. L01 then compares
-    the manifests against each other instead, which is the narrower
-    guarantee: the archive cannot claim a cell no manifest declares.
-    """
+    """Every claim the archive makes, re-derived from the archive."""
     res = Results()
     cells = doc["cells"]
 
-    # From the file name, not from the manifest's "cell" field. The real
-    # manifests carry both and the fixture carries only one, and the name
-    # that matters is the one read_library keyed the cell by, which comes
-    # from the module header inside the view.
     declared_cells = {e["local"][:-len(".functional.v")]
                       for d in decls.values() for e in d["files"]}
     if digests is None:
@@ -645,9 +494,6 @@ def run_checks(doc, decls, netlist=None, digests=None, dupes=()):
                    ": " + ", ".join(uncovered) if uncovered else ""))
     return res
 
-# --------------------------------------------------------------------------
-# fetching the cell views
-
 
 def fetch_library(directory=LIBDIR, sources=SOURCES):
     """Download every declared view. Needs network, so never runs in CI."""
@@ -674,9 +520,6 @@ def fetch_library(directory=LIBDIR, sources=SOURCES):
     return 1 if bad else 0
 
 
-# --------------------------------------------------------------------------
-# the fixture
-
 FIX = "sky130_fd_sc_hd__"
 FIX_VIEWS = {
     "fixinv": ("Y,A", "output Y; input A;",
@@ -699,8 +542,6 @@ FIX_VIEWS = {
                      "not not0 (n0, A); buf buf1 (Y, n0);"),
     "fixfill": ("", "", "supply1 VPWR; supply0 VGND; supply1 VPB; "
                         "supply0 VNB;"),
-    # A cell that holds state under a name none of A.1's markers would catch.
-    # Only written when that fault is asked for.
     "fixlatch": ("Q,A", "output Q; input A;",
                  FIX + "udp_dff$P dff0 (q0, A, A); buf buf0 (Q, q0);"),
 }
@@ -759,14 +600,8 @@ def write_fixture_library(root, unknown_primitive=False, port_mismatch=False,
     return directory
 
 
-# The faults write_fixture_library can plant, named so a caller's selftest
-# can iterate them. ring_topology.py's loop finder uses the same fixture.
 LIBRARY_FAULTS = ("unknown_primitive", "port_mismatch", "stray_output",
                   "hidden_state", "edit_one", "unpinned")
-
-
-# --------------------------------------------------------------------------
-# the selftest
 
 
 def write_second_manifest(root, cell="fixextra", duplicate=None):
@@ -939,10 +774,6 @@ def selftest():
 
     print("\n  %s" % ("selftest passed" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
-
-
-# --------------------------------------------------------------------------
-# main
 
 
 def print_checks(res):

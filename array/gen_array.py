@@ -2,32 +2,6 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-# Generate the matched Arm B array: 16 identical ro_macro_hard copies on a
-# uniform 4x4 grid, plus the LibreLane config that places AND powers them.
-#
-# GEOMETRY (v3, 2026-07-09, after run pdnfix2):
-# Columns ABUT (pitch 60 = macro width) and the grid starts one site from the
-# core edge. Why: pdnfix2 completed, but Magic flagged 4124 well-tap
-# violations (nwell.4 / LU.2 / LU.3) - the 10um column gaps and 14um edge
-# strips fragmented the rows into slivers the tap placer left untapped (58
-# taps total). Abutting the columns deletes those slivers entirely; the only
-# std-cell area left is full-width horizontal bands (between macro rows and
-# at top/bottom) plus one wide right strip - long segments where tap insertion
-# behaves normally. The macro keeps >5um internal clearance on its left/right
-# edges (from its LEF), so abutment creates no shape interactions; en (bottom
-# edge) and out (top edge) pins stay reachable from the horizontal bands.
-#
-# POWER (unchanged logic, recomputed numbers):
-# - Vertical met4: strap pair centered on every macro column's pins.
-#   pdngen: first VPWR stripe centerline = core_x0 + FP_PDN_VOFFSET.
-#   Pin VPWR centerline inside macro = 21.84 (LEF). core_x0 = 12*0.46 = 5.52.
-#   VOFFSET = X0 + 21.84 - 5.52; VPITCH = column pitch (60).
-# - Horizontal met5: pair centered on every pin row AND between rows.
-#   Pin y-center inside macro = 19.04; core_y0 = 4*2.72 = 10.88.
-#   HOFFSET = Y0 + 19.04 - 10.88 = 28.16 with HPITCH 25 (rows at 50).
-# - Default VWIDTH/VSPACING (1.6/1.7) put VGND on VGND; all instances stay
-#   orientation N (mirroring would swap VPWR/VGND).
-# After floorplan, verify: grep "ROW ROW_0" <def> -> x = 5520.
 import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 N, COLS = 16, 4
@@ -70,11 +44,6 @@ config = {
     "FP_PDN_VOFFSET": round(X0 + 21.84 - CORE_X0, 2),
     "FP_PDN_HPITCH": 25,
     "FP_PDN_HOFFSET": round(Y0 + (10.64 + 27.44) / 2 - CORE_Y0, 2),
-    # Tap-insertion fix (found in librelane 3.0.3 source, run pdnfix3):
-    # cut_rows and tapcell both exclude a halo around macros, DEFAULT 10um.
-    # Our 10um inter-row bands sit entirely inside that halo -> zero taps
-    # (proof: first tap row in pdnfix3 DEF is y=220.32 = macro top 210 + 10).
-    # 2um keeps pin-access room while letting taps into bands and strips.
     "FP_MACRO_HORIZONTAL_HALO": 2,
     "FP_MACRO_VERTICAL_HALO": 2,
     "MAGIC_WRITE_LEF_PINONLY": True,

@@ -1,52 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Arm C, fixed: the 512 cells of the hand-placed arm set FIRM at step 21,
-from the template chip/armc_template.py scored, in the file the flow reads.
-
-Until this was written the third arm had a scored template and no
-placement. chip/armc_place.tcl is the August file for the region approach
-that turned out to have no mechanism in this flow, and src/pdn_hook.tcl
-sourced Arm A only, so a build would have handed Arm C's cells to the
-placer and made it Arm A under a second name. That is the one thing
-gen_placement_cfg.py's P11 exists to refuse.
-
-What this does is small and all of it is derived. The chosen layout in
-chip/ARMC_TEMPLATE.json gives sixteen region origins; the template gives
-the grid inside each one, 8 cells a row on 4 rows between the two sites
-the well taps take. The order of the 32 cells inside that grid is the one
-decision here and it is recorded in ORDER below: a serpentine, with the
-output buffer beside the inverter it taps rather than at the end of the
-last row. Measured on Arm A as built, the placer kept that buffer 1.8 to
-4.6 um from its tap node, median 3.0; the template's recorded default
-would have put it two rows away, 5.4 um, past Arm A's worst, which is a
-routing difference between the arms and the comparison G.4 preregisters
-does not want one. Beside its tap node it is one row away, 2.7 um. The
-serpentine closes the loop over three rows, 8.2 um, against Arm A's
-worst of 7.0; a row-major walk would have closed it over 11.6.
-
-Everything else is the same mechanism Arm A proved on 11 September: one
-proc call per cell, database units, names as the netlist spells them,
-OpenDB orientation names, FIRM, and a guard that refuses any count but
-512. The file lands in dualarm/src/ beside arma_place.tcl and the wrapper
-sources it third. It is called armc_fix.tcl and not armc_place.tcl
-because that name is taken by the August record in chip/, which the gate
-still regenerates and diffs, and two files of one name doing different
-things is how a reader picks the wrong one.
-
-Nothing here has run in the flow. The frozen DEF is checked for the rows,
-the taps and the space, and that is a statement about the two-arm build;
-the three-arm floorplan is the same die with the same tap pitch, run 80
-showed as much, but only the next build says whether 512 of 512 held. So
-this also reads a built DEF back (--verify-def) the way
-placement_fidelity.py does for Arm A, and CI runs that on the build.
-
-Usage:
-    python3 gen_armc_fix.py --selftest
-    python3 gen_armc_fix.py
-    python3 gen_armc_fix.py --json /tmp/armc_fix.json --emit /tmp/afx
-    python3 gen_armc_fix.py --verify-def runs/wokwi/final/def/x.def --annotate
-"""
+"""Arm C fixed, the 512 hand-placed cells set FIRM at step 21 from the
+template armc_template.py scored."""
 
 import argparse
 import collections
@@ -90,14 +46,6 @@ OA2LEF = {"R0": "N", "MX": "FS"}
 FLIP = {"N": "FS", "FS": "N"}
 BOX_KEY = "PL_SOFT_OBSTRUCTIONS"
 
-# The order. Positions 0 to 31 walk the grid as a serpentine: row 0 left
-# to right, row 1 right to left, and so on. The chain is the enable NAND
-# and then g_inv[0] to g_inv[N_INV-1] in ring order, which is how
-# ro_armc.v wires it, n[i] into g_inv[i] and out as n[i+1]. The buffer
-# taps n[N_INV/2], the output of g_inv[N_INV/2 - 1], so it is placed right
-# after that inverter in the walk, which puts it on the next row directly
-# above it. Picked 2026-09-16 out of three orders measured against Arm
-# A as built; see docs/phaseG_armc_fix.md.
 ORDER = "serpentine, buffer after g_inv[N_INV/2-1]"
 
 HOOK_LINE_RE = re.compile(r"^armc_fix \{([^{}\s]+)\} (\d+) (\d+) "
@@ -120,8 +68,6 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------------ inputs
-
 Row = collections.namedtuple("Row", "name y x nsites step orient")
 Cell = collections.namedtuple("Cell", "inst master x y orient status")
 
@@ -135,9 +81,6 @@ PLACE_RE = re.compile(
 
 
 def read_def(path):
-    """Units, die, rows and placed components. The DEF escapes each
-    bracket with a backslash; the names come back unescaped, the way the
-    RTL spells them, and go out escaped again when written to Tcl."""
     units = None
     die = None
     rows = []
@@ -199,8 +142,6 @@ def n_inv(rtl_path):
 
 
 def ring_names(inv_count):
-    """The 32 instance names one ring carries, in chain order with the
-    buffer put in after the inverter it taps."""
     chain = ["u_nand"] + ["g_inv[%d].u_inv" % i for i in range(inv_count)]
     tap_driver = "g_inv[%d].u_inv" % (inv_count // 2 - 1)
     at = chain.index(tap_driver) + 1
@@ -214,12 +155,7 @@ def load_template(path):
     return t, chosen, lay
 
 
-# ----------------------------------------------------------------- geometry
-
 def placements(template, layout, inv_count, units):
-    """Every cell of every ring: name, region, row, col, x, y, LEF orient.
-    Nothing typed: the region origins are the layout's, the grid is the
-    template's, the names are the RTL's."""
     tpl = template["template"]
     step = int(round(tpl["width_um"] * units / tpl["sites"]))
     rh = int(round(tpl["height_um"] * units / tpl["rows"]))
@@ -332,8 +268,6 @@ def source_line(name):
     return "source [file join [file dirname [info script]] %s]" % name
 
 
-# ------------------------------------------------------------------- checks
-
 def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
                config, hook_text, wrapper_text, arma_text, inv_count):
     res = Results()
@@ -343,7 +277,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
     step, rh = geo["step"], geo["row_height"]
     tpl = template.get("template") or {}
 
-    # -- K01: the template file says what this needs it to say -----------
     span_ok = (geo["cell_hi"] <= tpl.get("sites", 0)
                and all(s < geo["cell_lo"] or s >= geo["cell_hi"]
                        for s in geo["reserved"])
@@ -363,7 +296,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
                tpl.get("cells_per_row"), geo["cell_lo"], geo["cell_hi"],
                geo["reserved"], len(ring_names(inv_count))))
 
-    # -- K02: every region row exists, full width, in the right phase ----
     missing = []
     wrong = []
     for r in regs:
@@ -386,7 +318,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "%d region rows, %d missing, %d in the wrong phase"
             % (len(regs) * geo["rows"], len(missing), len(wrong)))
 
-    # -- K03: the taps sit on the reserved sites and nowhere else --------
     taps = [c for c in design["cells"] if c.master == TAP_MASTER
             and c.x is not None]
     on_cells = []
@@ -410,11 +341,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "%d tap cells in the DEF, %d on a cell site, %d off the "
             "reserved sites" % (len(taps), len(on_cells), len(off_reserved)))
 
-    # -- K04: nothing fixed stands in the cell sites ---------------------
-    # Arm A by name, the macros by master, and then everything else the
-    # DEF holds FIXED or COVER apart from the taps K03 owns: the endcaps
-    # at the row ends, mostly. Their widths are not read from a LEF, so
-    # each is taken as four sites wide, which is wider than any of them.
     cw = geo["cell_sites"] * step
     mw, mh = macro_wh
     arma = [c for c in design["cells"] if ARM_A_RE.match(c.inst)
@@ -447,7 +373,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "DEF, %d clashes"
             % (len(arma), len(macros), len(others), len(clash)))
 
-    # -- K05: every region is outside the soft box round Arm A -----------
     box = (config.get(BOX_KEY) or [[]])[0]
     inside = []
     if len(box) == 4:
@@ -464,7 +389,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "config.json draws round Arm A", ok,
             "box %s, %d region(s) overlapping it" % (box, len(inside)))
 
-    # -- K06: the names are the RTL's, once each, and none is Arm A's ----
     want = set(ring_names(inv_count))
     per_ring = collections.defaultdict(list)
     for c in cells:
@@ -483,7 +407,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "%d cells, %d rings off, %d duplicates, %d shared with Arm A"
             % (len(cells), len(bad_ring), dup, len(shared)))
 
-    # -- K07: on the grid, inside the region, no two on one site ---------
     die = design["die"]
     offgrid = []
     outside = []
@@ -510,7 +433,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             ok, "%d off grid, %d outside, %d sites used twice"
             % (len(offgrid), len(outside), overlap))
 
-    # -- K08: the order is the declared one and identical in every ring --
     by = {(c["ring"], c["cell"]): c for c in cells}
     tap_driver = "g_inv[%d].u_inv" % (inv_count // 2 - 1)
     chain = ["u_nand"] + ["g_inv[%d].u_inv" % i for i in range(inv_count)]
@@ -524,7 +446,7 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             return abs(ca["x"] - cb["x"]), abs(ca["y"] - cb["y"])
         for a, b in zip(chain, chain[1:]):
             dx, dy = d(a, b)
-            if dx > 2 * cw or dy > rh:      # one cell over, or the row turn
+            if dx > 2 * cw or dy > rh:
                 far.append((ring, a, b, dx, dy))
         dx, dy = d("u_buf", tap_driver)
         if dx > cw or dy > rh:
@@ -547,7 +469,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "%d chain steps apart, %d buffers apart, one shape: %s, loop "
             "closes over %.2f um" % (len(far), len(buf_far), same, fb or 0))
 
-    # -- K09: the hook on disk is exactly the rendering, read back --------
     entries, status, guard, badlines = parse_hook(hook_text)
     want = {escape(c["inst"]): (c["x"], c["y"], LEF2OA[c["orient"]])
             for c in cells}
@@ -563,7 +484,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             % (len(want), len(entries), len(missing), len(extra),
                len(moved), len(badlines), status, guard))
 
-    # -- K10: the wrapper sources it third -------------------------------
     live = tuple(l.strip() for l in wrapper_text.splitlines()
                  if l.strip() and not l.strip().startswith("#"))
     ok = (len(live) == 3 and live[0] == source_line("pdn_cfg.tcl")
@@ -575,7 +495,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
                                               live[2] if len(live) > 2
                                               else None))
 
-    # -- K11: regions do not overlap and span what the template records --
     boxes = []
     for r in regs:
         x0 = int(round(r["x0_um"] * units))
@@ -601,7 +520,6 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
             "%d overlapping pairs, bbox %s, recorded %s"
             % (pairs, bbox, want_bbox))
 
-    # -- K12: the rendering is a function of its inputs ------------------
     ok = render_hook(cells) == render_hook(list(reversed(cells)))
     res.add("K12", "the hook renders the same bytes from the same cells "
             "whatever order they arrive in", ok, "%d bytes"
@@ -609,11 +527,7 @@ def run_checks(template, chosen, layout, design, cells, geo, macro_wh,
     return res
 
 
-# ------------------------------------------------------------- built DEF
-
 def verify_built(cells, def_path):
-    """The same question placement_fidelity.py asks of Arm A, asked of
-    Arm C on a DEF the build wrote. Returns (Results, report dict)."""
     design = read_def(def_path)
     comps = {c.inst: c for c in design["cells"]}
     res = Results()
@@ -653,7 +567,6 @@ def verify_built(cells, def_path):
 
 
 def annotate(res, rep):
-    """A GitHub annotation, the one thing a signed-out reader sees."""
     def enc(s):
         return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     head = "Arm C held %d of %d cells FIRM" % (rep["held"], rep["cells"])
@@ -673,18 +586,11 @@ def annotate(res, rep):
         print("   " + line)
 
 
-# ------------------------------------------------------------------ fixture
-
 def _fixture(tmp, regions=16, tap_shift=0, tap_on_cell=False,
              arm_a_in_region=False, macro_in_region=False, box=None,
              drop_row=False, flip_row=False, hook_edit=None,
              wrapper_edit=None, template_edit=None, inv_count=30,
              endcap_in_region=False):
-    """A die the size of the real one in count if not in shape: 46 rows
-    of 1100 sites, taps every 56 sites in alternating phase like the real
-    one, 16 template regions in two bands of eight on rows 1..8, the 16
-    Arm A rings (512 cells) on rows 10..13 and the 16 macros below them,
-    all clear of the regions."""
     units, step, rh = 1000, 460, 2720
     nrow = 46
     nsites = 1100
@@ -703,8 +609,6 @@ def _fixture(tmp, regions=16, tap_shift=0, tap_on_cell=False,
                             "N" if k % 2 == 0 else "FS"))
             tap_i += 1
             s += 56
-    # region i at site 56*(i%8), band i//8 on rows 1..4 or 5..8 (rows 1
-    # and 5 are FS, the template's first orientation)
     reg_list = []
     for i in range(regions):
         x0 = 56 * (i % 8) * step
@@ -712,7 +616,6 @@ def _fixture(tmp, regions=16, tap_shift=0, tap_on_cell=False,
         reg_list.append({"index": i, "x0_um": x0 / units, "y0_um": y0 / units,
                          "x1_um": (x0 + 56 * step) / units,
                          "y1_um": (y0 + 4 * rh) / units, "where": "strip"})
-    # Arm A: 16 rings of 32 cells, two rows of 16 each, on rows 10..13
     names = (["u_nand"] + ["g_inv[%d].u_inv" % i for i in range(1, 31)]
              + ["u_buf"])
     for ring in range(16):
@@ -726,7 +629,6 @@ def _fixture(tmp, regions=16, tap_shift=0, tap_on_cell=False,
                          "+ PLACED ( %d %d ) N ;"
                          % (ring, nm.replace("[", "\\[").replace("]", "\\]"),
                             MASTERS.get(nm, INV_MASTER), x, y))
-    # the 16 macros, 60 x 40 um each, two rows of eight from row 15 down
     for m in range(16):
         mx = (m % 8) * 131 * step
         my = (15 + 15 * (m // 8)) * rh
@@ -762,7 +664,6 @@ def _fixture(tmp, regions=16, tap_shift=0, tap_on_cell=False,
         "module ro_armc #(parameter integer N_INV = %d)();endmodule\n"
         % inv_count)
     paths["config"] = os.path.join(tmp, "config.json")
-    # the soft box sits over the Arm A rows, as the real one does
     json.dump({BOX_KEY: [box or [0.0, 27.2, 220.8, 38.08]]},
               open(paths["config"], "w"))
     tpl = {
@@ -882,7 +783,6 @@ def selftest():
         else:
             print("  ok    clean fixture passes all %d checks"
                   % len(res.rows))
-        # the order, by hand: 16 rings x 32, buffer above g_inv[14]
         by = {(c["ring"], c["cell"]): c for c in cells}
         b, t = by[(0, "u_buf")], by[(0, "g_inv[14].u_inv")]
         if not (b["x"] == t["x"] and b["y"] - t["y"] == 2720
@@ -896,7 +796,6 @@ def selftest():
         else:
             print("  ok    buffer above its tap driver, loop closes at "
                   "column 0")
-        # the built-DEF reading, on a DEF made from the rendering
         def_text = ["VERSION 5.8 ;", "UNITS DISTANCE MICRONS 1000 ;",
                     "DIEAREA ( 0 0 ) ( 506000 125120 ) ;",
                     "ROW R unithd 0 0 N DO 1100 BY 1 STEP 460 0 ;",
@@ -933,7 +832,6 @@ def selftest():
                     if not row["pass"]:
                         print("        %s %s" % (row["id"], row["detail"]))
                 ok = False
-        # built-DEF faults, planted one at a time
         base = open(p).read()
         c3, c5, c7, c9, c11 = (cells[i] for i in (3, 5, 7, 9, 11))
         plants = (
@@ -964,8 +862,6 @@ def selftest():
     print("selftest %s" % ("passed" if ok else "FAILED"))
     return 0 if ok else 1
 
-
-# --------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

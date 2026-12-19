@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for the measurement CSV analyzer (new run-based format)."""
+"""Tests for the measurement CSV analyzer."""
 
 import contextlib
 import io
@@ -14,7 +14,6 @@ import analyze_counts as analyzer
 
 
 def make_csv(path, run_id, chip, cond, vectors, rounds=4, clk=25_000_000, window=1000):
-    """vectors: {arm: [16 counts]}. Emits `rounds` identical rounds plus header."""
     meta = ('# META {"run_id": "%s", "chip_id": "%s", "condition": "%s", '
             '"clk_hz_requested": %d, "window": %d}' % (run_id, chip, cond, clk, window))
     lines = [meta, "run_id,chip_id,condition,round,order,arm,idx,count,t_ms"]
@@ -44,7 +43,6 @@ class AnalyzeCountsTests(unittest.TestCase):
             analyzer.load_files([str(p)])
 
     def test_sdk_log_lines_above_the_header_are_skipped(self):
-        # A file straight off a board: the SDK's own lines come first.
         vals = list(range(1000, 1016))
         plain = make_csv(self.root / "plain.csv", "r1", "c1", "room",
                          {0: vals, 1: vals})
@@ -66,7 +64,6 @@ class AnalyzeCountsTests(unittest.TestCase):
             analyzer.load_files([p])
 
     def test_arm_idx_range_rejected(self):
-        # Arm 2 is Arm C since the three-arm design; 3 selects no oscillator.
         p = make_csv(self.root / "r.csv", "r1", "c1", "room", {3: [100] * 16})
         with self.assertRaisesRegex(ValueError, "arm/idx out of range"):
             analyzer.load_files([p])
@@ -74,7 +71,6 @@ class AnalyzeCountsTests(unittest.TestCase):
     def test_grouping_and_timeouts(self):
         vals = list(range(1000, 1016))
         p = make_csv(self.root / "g.csv", "r1", "c1", "room", {0: vals, 1: vals}, rounds=2)
-        # inject one timeout row
         text = Path(p).read_text().rstrip().split("\n")
         text.append("r1,c1,room,9,0,0,0,-1,999")
         Path(p).write_text("\n".join(text) + "\n")
@@ -108,7 +104,6 @@ class AnalyzeCountsTests(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("Condition: room", text)
         self.assertIn("bootstrap 95% by chip", text)
-        # Opposite Arm A patterns -> strongly negative correlation.
         self.assertIn("r=-1.000", text)
 
     def test_incompatible_settings_block_comparison(self):
@@ -143,7 +138,6 @@ class NewStatisticsTests(unittest.TestCase):
         v = [100.0, 110.0, 90.0]
         c = analyzer.centered(v)
         self.assertAlmostEqual(sum(c), 0.0)
-        # a chip 2x faster gives the same centered pattern
         c2 = analyzer.centered([200.0, 220.0, 180.0])
         for a, b in zip(c, c2):
             self.assertAlmostEqual(a, b)
@@ -172,13 +166,6 @@ class NewStatisticsTests(unittest.TestCase):
         self.assertIsNone(ber)
 
 
-# --------------------------------------------------------------------------
-# The four faults below were all found by reading rather than by failing, and
-# every one of them loses a volunteer's data without saying anything. They are
-# survivable in my own runs, where I know what I did, and not in someone
-# else's. Fixed 2026-08-11.
-# --------------------------------------------------------------------------
-
 class VolunteerDataFaultTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -193,8 +180,6 @@ class VolunteerDataFaultTests(unittest.TestCase):
         return [head] + body
 
     def test_broken_meta_is_an_error_not_a_shrug(self):
-        # An unescaped quote in NOTES used to produce exactly this line, and
-        # parse_meta answered it with None, identical to a file with no header.
         p = self.root / "broken.csv"
         bad = '# META {"run_id": "r1", "notes": "ran it at 22"C"}'
         p.write_text("\n".join([bad] + self._rows()) + "\n", encoding="utf-8")
@@ -204,11 +189,10 @@ class VolunteerDataFaultTests(unittest.TestCase):
     def test_absent_meta_is_still_allowed(self):
         p = self.root / "nometa.csv"
         p.write_text("\n".join(self._rows()) + "\n", encoding="utf-8")
-        groups = analyzer.load_files([str(p)])          # must not raise
+        groups = analyzer.load_files([str(p)])
         self.assertEqual(len(groups), 1)
 
     def test_two_concatenated_runs_are_rejected(self):
-        # What a helpful volunteer does when asked for "your data".
         p = self.root / "cat.csv"
         m1 = '# META {"run_id": "r1", "clk_hz_requested": 25000000, "window": 1000}'
         m2 = '# META {"run_id": "r2", "clk_hz_requested": 10000000, "window": 1000}'
@@ -218,8 +202,6 @@ class VolunteerDataFaultTests(unittest.TestCase):
             analyzer.load_files([str(p)])
 
     def test_disagreeing_measured_values_are_kept_not_overwritten(self):
-        # Two runs, one die, one nominal label, 9 degrees apart. dict.update
-        # kept whichever was read last and the disagreement left no trace.
         def one(name, run_id, temp):
             p = self.root / name
             meta = ('# META {"run_id": "%s", "clk_hz_requested": 25000000, '
@@ -229,15 +211,9 @@ class VolunteerDataFaultTests(unittest.TestCase):
         groups = analyzer.load_files([one("a.csv", "r1", 22.0), one("b.csv", "r2", 31.0)])
         g = next(iter(groups.values()))
         self.assertEqual(g["measured"]["temp_c_measured"], {22.0, 31.0})
-        # and the spread has to fail the compatibility check, not pass it
         self.assertFalse(analyzer.settings_ok([("x", g), ("y", g)]))
 
     def test_wrap_levels_match_the_documented_floor(self):
-        # docs/info.md quotes a 28.5 MHz clock floor at the 2048 window, from
-        # the fastest ring on the chip, Arm C ring 10 at 911.1 MHz in the ff
-        # corner; sim/verify_datasheet.py re-derives it. The 1.0x boundary has
-        # to land on it. (This was 13.55 MHz at a 1000-cycle window, from the
-        # two-arm baseline's 888.3, until 23 September.)
         self.assertEqual(analyzer.wrap_risk(50_000_000, 2048)[0], "ok")
         self.assertEqual(analyzer.wrap_risk(40_000_000, 2048)[0], "thin")
         self.assertEqual(analyzer.wrap_risk(29_000_000, 2048)[0], "thin")
@@ -247,7 +223,6 @@ class VolunteerDataFaultTests(unittest.TestCase):
         self.assertAlmostEqual(floor_mhz, 28.5, places=1)
 
     def test_a_long_window_wraps_just_as_well_as_a_slow_clock(self):
-        # count = f * window / clk, so the window is the other way in.
         self.assertEqual(analyzer.wrap_risk(25_000_000, 1000)[0], "ok")
         self.assertEqual(analyzer.wrap_risk(25_000_000, 2000)[0], "wrap")
 
@@ -263,8 +238,6 @@ class VolunteerDataFaultTests(unittest.TestCase):
         self.assertIn("Arm C (hand-placed): 16/16 osc", out.getvalue())
 
     def test_first_start_split_by_prediction(self):
-        # Slot 0 to slot 1 is the one transition the census says counts,
-        # and it comes up twice; the other three changes do not count.
         lines = ["run_id,chip_id,condition,round,order,arm,idx,count,"
                  "overflow,count_first,t_ms"]
         seq = [0, 1, 2, 1, 0, 1]
@@ -280,7 +253,7 @@ class VolunteerDataFaultTests(unittest.TestCase):
         p.write_text("\n".join(lines) + "\n", encoding="utf-8")
         groups = analyzer.load_files([str(p)])
         fs = groups[("c1", "room")]["first_start"]
-        self.assertEqual(len(fs), 5)  # the first row has nothing before it
+        self.assertEqual(len(fs), 5)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             analyzer.print_first_start(groups, predicted)
@@ -290,19 +263,7 @@ class VolunteerDataFaultTests(unittest.TestCase):
         self.assertIn("the rest +0.000 over 3", text)
 
 
-# --------------------------------------------------------------------------
-# A selection pin that never reaches the chip. The Tang Nano's first run on
-# 19 October lost index bit 0, and the report said nothing about it: bit
-# error rates of 0.29 to 0.45 and no reason (docs/phaseG_fpga_bench.md).
-# Each fault below names one pin and no other. Added 2026-10-22.
-# --------------------------------------------------------------------------
-
 def bench_run(path, read, run_id="r1", rounds=20, tie=None):
-    """A three-arm run where read(arm, idx) is the ring a selection really
-    measures. Every ring has its own count, 20 apart in a scrambled order,
-    plus a count of jitter drawn afresh for every reading, so two selections
-    of one ring come out close but not equal. tie makes one ring read like
-    another."""
     ring = {(k // 16, k % 16): 20000 + 20 * ((29 * k) % 48)
             for k in range(48)}
     if tie:
@@ -346,7 +307,6 @@ class SelectionPinTests(unittest.TestCase):
         self.assertEqual(analyzer.lost_pins(self.sel(lambda a, i: (a, i))), [])
 
     def test_a_lost_index_bit_is_named(self):
-        # ui[2] never arrives and the chip reads it as 0
         lost = analyzer.lost_pins(self.sel(lambda a, i: (a, i & ~1)))
         self.assertEqual(self.named(lost), [("ui[2]", 24)])
 
@@ -355,7 +315,6 @@ class SelectionPinTests(unittest.TestCase):
         self.assertEqual(self.named(lost), [("ui[5]", 24)])
 
     def test_a_lost_arm_bit_is_named(self):
-        # ui[7] never arrives, so Arm C's selections measure Arm A's rings
         lost = analyzer.lost_pins(self.sel(lambda a, i: (a & ~2, i)))
         self.assertEqual(self.named(lost), [("ui[7]", 16)])
 
@@ -366,7 +325,6 @@ class SelectionPinTests(unittest.TestCase):
         self.assertEqual(analyzer.lost_pins(sel), [])
 
     def test_too_few_repeats_to_tell(self):
-        # three rounds of a run that did lose a pin: not enough to say so
         p = bench_run(self.root / "short.csv", lambda a, i: (a, i & ~1),
                       rounds=3)
         groups = analyzer.load_files([p])
@@ -391,17 +349,7 @@ class SelectionPinTests(unittest.TestCase):
         self.assertEqual(text.count("DID NOT REACH THE CHIP"), 1)
 
 
-# --------------------------------------------------------------------------
-# Drift inside a run, the clock sweep and a ring pulled onto the clock, all
-# exploratory. Added 2026-10-27 with measure_puf/7, after the physical
-# review (docs/phaseG_physical_review.md).
-# --------------------------------------------------------------------------
-
 def ramp_run(path, ppm_a_round, rounds=20, run_id="r1"):
-    """Three arms in a fresh random order each round, every ring moved up
-    together by ppm_a_round each round, steadily, and a fresh fraction of a
-    count on every reading, the way jitter dithers the last one. Rings sit
-    19 or 29 counts apart in each logical pair, 950 to 1450 ppm."""
     ring = {k: 20000.37 + (29 * k) % 48 for k in range(48)}
     lines = ['# META {"run_id": "%s", "clk_hz_requested": 50000000, '
              '"window": 2048}' % run_id,
@@ -436,9 +384,6 @@ class DriftTests(unittest.TestCase):
         return series, d, span
 
     def test_a_planted_drift_is_measured(self):
-        # 1500 ppm a round over 960 readings is 29969 ppm from first to
-        # last. Against each ring's median, taken mid run, the 5th to 95th
-        # percentile is 0.9 of that over 1.015, about 26570.
         _, _, span = self.run_of(1500)
         self.assertGreater(span, 26000)
         self.assertLess(span, 27100)
@@ -451,9 +396,6 @@ class DriftTests(unittest.TestCase):
         self.assertLess(abs(before - after), 5)
 
     def test_dividing_it_out_takes_back_the_noise_and_the_bit_errors(self):
-        # At 1500 ppm a round two rings read 30 or more places apart in a
-        # round can swap when they sit 19 counts apart, so some bits flip
-        # as read. With the common mode divided out, none should.
         series, d, _ = self.run_of(1500)
         before, after = analyzer.run_view(series), analyzer.run_view(series, d)
         self.assertGreater(analyzer.repeat_ppm(before["raw"]), 8000)
@@ -496,10 +438,6 @@ class ClockTests(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def test_on_a_multiple_of_the_window(self):
-        # n windows, or one short, which is how a locked ring that started
-        # mid period reads; a half or a quarter window for the window
-        # timer's low bits, the coarsest that fits. A count of 1 is not one
-        # of anything.
         self.assertEqual(analyzer.on_multiple([22528] * 5, 2048), (11, 2048))
         self.assertEqual(analyzer.on_multiple([22527] * 5, 2048), (11, 2048))
         self.assertEqual(analyzer.on_multiple([23552] * 5, 2048), (23, 1024))
@@ -509,10 +447,6 @@ class ClockTests(unittest.TestCase):
         self.assertIsNone(analyzer.on_multiple([22528] * 5, None))
 
     def test_a_ring_that_locks_now_and_then_piles_up_on_the_multiple(self):
-        # 60 readings spread with an SD of about 10 counts around 23030,
-        # 45 x 512 = 23040 inside the spread, and then 12 of them pinned
-        # there, the way a ring the supply carries in and out of lock would
-        # read. The median does not move onto the multiple; the pile does.
         rng = random.Random(3)
         free = [int(round(rng.gauss(23030, 10))) for _ in range(60)]
         self.assertIsNone(analyzer.pile_up(free, 2048))
@@ -522,14 +456,10 @@ class ClockTests(unittest.TestCase):
         self.assertEqual((n, step), (45, 512))
         self.assertGreaterEqual(k, 12)
         self.assertLess(expected, 7)
-        # A ring that hardly moves is left to the median.
         self.assertIsNone(analyzer.pile_up([23040] * 30 + [23041] * 30,
                                            2048))
 
     def test_the_sweep_names_a_pulled_ring_whatever_shift_they_share(self):
-        # Every ring has run 300 ppm faster by the time of the sweep, the
-        # supply moved, and B05 sat locked at 11 x 50 MHz in the main
-        # rounds, 120 ppm under where it runs free.
         rng = random.Random(1)
         hz = {(k // 16, k % 16): 470e6 + 1.6e6 * ((29 * k) % 48)
               for k in range(48)}
@@ -547,13 +477,10 @@ class ClockTests(unittest.TestCase):
         self.assertEqual([k for k, v in off.items() if abs(v) > limit],
                          [(1, 5)])
         self.assertAlmostEqual(off[(1, 5)], 120, delta=25)
-        # Too few rings with two readings or more: nothing to say.
         self.assertIsNone(analyzer.sweep_offsets(
             {k: main[k] for k in list(main)[:7]}, later, 50e6, 48e6))
 
     def test_sweep_rows_stay_out_of_everything_else(self):
-        # Rounds 4 and 5 at 48 MHz and 6 and 7 at the main clock again,
-        # both after the four main rounds: all four are the sweep's.
         meta = ('# META {"run_id": "r1", "clk_hz_requested": 50000000,'
                 ' "clk_hz_sdk": 50000000, "window": 2048, "rounds": 4,'
                 ' "sweep_rounds": 2, "clk_sweep_hz": [48000000, 50000000]}')

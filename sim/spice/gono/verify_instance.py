@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent re-derivation of hardware item 8, the Arm B per-instance result.
-
-This imports nothing from analyze_instance.py or gen_instance_decks.py. It reads
-the raw ngspice log, the routed netlist and the top SPEF, and computes every
-number item 8 claims from scratch, including its own Pearson correlation and its
-own SPEF parser. If the analyzer that produced the result has a bug, this script
-is where it should show up, because the only thing the two share is the log.
-
-The prose figures are hardcoded below. That is deliberate: editing a log without
-editing the writing fails here rather than in review.
-
-Run:
-    python3 verify_instance.py
-"""
+"""Re-derive hardware item 8, the Arm B per-instance result."""
 import math
 import os
 import re
@@ -30,10 +16,10 @@ NETLIST = os.path.join(BUILD, "tt_um_nikodemetrashvili20_ro_puf.nl.v")
 SPEF = os.path.join(BUILD, "tt_um_nikodemetrashvili20_ro_puf.nom.spef")
 
 NRO = 16
-EDGES = 20             # the deck measures from edge 5 to edge 25
-ARCHIVED_CTRL = 633.640    # tt control, every other deck in this project
-ARM_A_PP = 5.84        # Arm A on this build, distributed RC, item 7
-WINDOW, FREF = 1000, 25e6  # the counter window the RTL uses
+EDGES = 20
+ARCHIVED_CTRL = 633.640
+ARM_A_PP = 5.84
+WINDOW, FREF = 1000, 25e6
 
 ok = fail = 0
 
@@ -49,7 +35,6 @@ def check(name, cond, detail=""):
 
 
 def pearson(xs, ys):
-    """Written out rather than imported, so it cannot share a bug with anything."""
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
@@ -59,7 +44,6 @@ def pearson(xs, ys):
 
 
 def read_measurements(path):
-    """Every '<name> = <value>' ngspice prints, keyed by name."""
     out = {}
     pat = re.compile(r"^([a-z][a-z0-9_]*)\s*=\s*([-+0-9.eE]+)")
     for line in open(path, errors="replace"):
@@ -70,7 +54,6 @@ def read_measurements(path):
 
 
 def read_spef_totals(path):
-    """Net name -> total capacitance in fF, straight off each *D_NET header."""
     names, totals = {}, {}
     for line in open(path, errors="replace"):
         m = re.match(r"^\*(\d+)\s+(\S+)\s*$", line)
@@ -84,7 +67,6 @@ def read_spef_totals(path):
 
 
 def read_macro_nets(path):
-    """u_rob<k> -> (enable net, output net), read out of the routed netlist."""
     text = open(path, errors="replace").read()
     nets = {}
     for m in re.finditer(

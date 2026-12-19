@@ -1,42 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""G.3: the order the Arm C build happens in, checked before it starts.
-
-G.3 is the expensive gate. It re-hardens the design with a third arm and
-repeats the whole evidence suite, and the plan gives it three to five days
-plus machine time. Everything Phase E has produced so far exists so that
-those days are spent building rather than deciding.
-
-What is left is the order. `chip/G3_RUNBOOK.json` holds it: twelve steps,
-each naming what it reads, what it writes, what makes you stop, and whether
-it can be undone. This script checks that plan against the things that
-already exist, which is the only kind of checking a plan can get before it
-is executed.
-
-Three things it is deliberately not.
-
-It is not frozen by hash. `G2_CRITERIA.json` and `PREREGISTRATION.json` are,
-because changing either after the fact would change what the result means. A
-runbook is different. A plan that cannot be revised when a step turns out to
-be wrong is only a way of being wrong on schedule. What gets checked is that
-the plan is complete and consistent, not that it never moves.
-
-It is not a script that runs the build. Nothing here invokes OpenLane,
-touches `src/` or writes anything into the build tree. The build is done by
-hand with this open beside it.
-
-None of this says the build works. Every step here can be well-formed and
-the harden can still come back with a timing violation. What the checks buy
-is that no step reads a file that does not exist yet, that
-nothing overwrites a file that was never archived, and that the re-run at
-the end covers everything the gate covers now.
-
-Usage:
-    python3 g3_runbook.py --selftest
-    python3 g3_runbook.py
-    python3 g3_runbook.py --json /tmp/g3.json
-"""
+"""G.3, the order the Arm C build happens in, checked before it starts."""
 
 import argparse
 import copy
@@ -53,12 +18,8 @@ RUNBOOK = os.path.join(HERE, "G3_RUNBOOK.json")
 MANIFEST = os.path.join(HERE, "RELEASE_MANIFEST.json")
 ACCEPT = os.path.join(HERE, "e2_acceptance.csv")
 TB_PLAN = os.path.join(HERE, "e2_tb_plan.csv")
-# The acceptance testbench, which step 6 writes. Two homes, the same way the
-# workflow has two: dualarm/test is what backup_to_repo.sh mirrors and test/
-# is where it lands in the clone. Look in both rather than assume one.
 TB_CANDIDATES = (os.path.join(ROOT, "test", "test_e2.py"),
                  os.path.join(ROOT, "dualarm", "test", "test_e2.py"))
-# ci/gds.yaml here, .github/workflows/gds.yaml in the clone. Both.
 GATE_CANDIDATES = (os.path.join(ROOT, "ci", "gds.yaml"),
                    os.path.join(ROOT, ".github", "workflows", "gds.yaml"))
 
@@ -69,12 +30,8 @@ def find_gate():
             return p
     return None
 
-# The two files that are frozen by hash. No step of the build may write
-# either of them; that is the whole point of freezing them.
 FROZEN = ("chip/G2_CRITERIA.json", "chip/PREREGISTRATION.json")
 
-# Which producers in the release manifest emit RTL and placement input. The
-# runbook installs what they emit; it does not get to name its own list.
 GENERATORS = ("gen_armc.py", "gen_e2_rtl.py")
 
 
@@ -91,15 +48,7 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------------ loading
-
 def step_reads(step):
-    """Everything a step consumes, with the install sources folded in.
-
-    The installs are written once, in one place, and the read and the write
-    are derived from them. Listing a file both as an install source and again
-    under reads would let the two drift, and the drift would be invisible.
-    """
     out = list(step.get("reads", []))
     for pair in step.get("installs", []):
         out.append(pair["from"])
@@ -114,7 +63,6 @@ def step_writes(step):
 
 
 def first_writer(steps, path):
-    """Index of the earliest step that writes path, or None."""
     for i, s in enumerate(steps):
         if path in step_writes(s):
             return i
@@ -122,17 +70,6 @@ def first_writer(steps, path):
 
 
 def topo_violations(steps, pre_existing):
-    """Reads of a file that does not exist yet and is written later.
-
-    A file that is pre-existing is fine to read at any point, including
-    before a step rewrites it: the archive reads the current release
-    manifest and the last step writes a new one, and that is the intended
-    order rather than a mistake.
-
-    A read of something no step writes at all is not an ordering problem and
-    is not reported here. That is B01's, and having both fire on it turned
-    one mistake into two failing checks.
-    """
     bad = []
     pre = set(pre_existing)
     for i, s in enumerate(steps):
@@ -146,7 +83,6 @@ def topo_violations(steps, pre_existing):
 
 
 def unaccounted_reads(steps, pre_existing):
-    """Reads that are neither pre-existing nor written by any step at all."""
     pre = set(pre_existing)
     out = []
     for s in steps:
@@ -159,12 +95,6 @@ def unaccounted_reads(steps, pre_existing):
 
 
 def gate_commands(text):
-    """The shell lines of the archived-evidence job, prose dropped.
-
-    Same shape as the release manifest's reader, and deliberately a separate
-    copy: if the two ever disagree about what the gate runs, that is worth
-    seeing rather than sharing a bug.
-    """
     out = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -179,11 +109,6 @@ def gate_commands(text):
 
 
 def tb_tests():
-    """The row ids the acceptance testbench has a test for.
-
-    test_e2_07 covers E2-07. Nothing clever: the naming is the contract, and
-    B16 below is what makes it one.
-    """
     for path in TB_CANDIDATES:
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
@@ -197,8 +122,6 @@ def csv_rows(path):
     with open(path, encoding="utf-8", newline="") as fh:
         return [r for r in csv.reader(fh) if r and r[0].strip()][1:]
 
-
-# ------------------------------------------------------------------- checks
 
 def run_checks(book, emitted, gate_scripts, produced, raw_keys,
                accept_n, plan_n, plan_ids=None, tb_ids=None):
@@ -286,9 +209,6 @@ def run_checks(book, emitted, gate_scripts, produced, raw_keys,
             declared is not None and declared == accept_n == plan_n,
             "step %s, table %s, plan %s" % (declared, accept_n, plan_n))
 
-    # B08 counts the rows. B16 asks whether anything runs them. A plan and a
-    # table that agree on 21 while the testbench covers 19 is exactly the
-    # shape B07 was caught in on 31 August: green, and proving nothing.
     want = sorted(plan_ids or [])
     have = tb_ids
     if have is None:
@@ -306,9 +226,6 @@ def run_checks(book, emitted, gate_scripts, produced, raw_keys,
     res.add("B09", "the steps sum to something inside the plan's budget",
             lo <= total <= hi, "%.2f days against %s to %s" % (total, lo, hi))
 
-    # The path moved to dualarm/info.yaml on 2026-09-01, and the root
-    # copy is a resync of it rather than a second thing to edit, so
-    # match on the basename and not on the whole path.
     yaml_steps = [s for s in steps
                   if any(os.path.basename(w) == "info.yaml"
                          for w in step_writes(s))]
@@ -375,8 +292,6 @@ def run_checks(book, emitted, gate_scripts, produced, raw_keys,
     return res
 
 
-# ------------------------------------------------------------------ fixture
-
 FIX_EMITTED = ("armc_place.tcl", "ro_armc.v", "e2_ro_puf_core.v",
                "e2_ro_puf.v", "e2_tt_um_ro_puf.v")
 FIX_GATE = ("tile_budget.py", "armc_cost.py", "g2_decision.py",
@@ -395,13 +310,6 @@ FIX_ROWS = tuple("E2-%02d" % i for i in range(1, 22))
 
 
 def fixture(book, mutate=None):
-    """The committed runbook plus a stand-in for everything around it.
-
-    The plan itself is the real one rather than a synthetic. A fault planted
-    in a made-up runbook would only prove the checks can read a made-up
-    runbook, and the clean pass at the top of the selftest is then a
-    statement about the file that actually ships.
-    """
     ctx = {"book": copy.deepcopy(book),
            "emitted": list(FIX_EMITTED),
            "gate": list(FIX_GATE),
@@ -444,10 +352,6 @@ def f_b02(c):
 
 
 def f_b03(c):
-    # Drop the core install, not the Arm C one. dualarm/src/ro_puf_core.v
-    # already exists, so removing its install leaves no dangling read;
-    # removing dualarm/src/ro_armc.v would, and B01 would fire on that
-    # instead.
     s = find_step(c["book"], "install-rtl")
     s["installs"] = [p for p in s["installs"]
                      if p["from"] != "chip/e2_ro_puf_core.v"]
@@ -558,9 +462,6 @@ def selftest(book):
                   % (cid, name, ", ".join(got) or "nothing"))
             ok = False
 
-    # The order walk, against arithmetic that does not call it.
-    # x is written before it is read, y after, z never. Only y is an
-    # ordering fault.
     toy = [{"id": "a", "reads": [], "writes": ["x"]},
            {"id": "b", "reads": ["x", "y", "z"], "writes": []},
            {"id": "c", "reads": [], "writes": ["y"]}]
@@ -575,8 +476,6 @@ def selftest(book):
     print("  all faults isolated" if ok else "  SELFTEST FAILED")
     return 0 if ok else 1
 
-
-# --------------------------------------------------------------------- main
 
 def gather():
     book = json.load(open(RUNBOOK, encoding="utf-8"))

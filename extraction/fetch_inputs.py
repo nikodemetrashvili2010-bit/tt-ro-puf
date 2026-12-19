@@ -1,20 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Fetch every declared Phase A input and write the input manifest.
-
-Reads `sources.json`, downloads each file into `inputs/`, and records the URL,
-the retrieval date, the byte size and the SHA-256 of what actually arrived.
-The manifest it writes is the artifact Phase A depends on; the downloaded
-bytes are reproducible from it and are not committed.
-
-Needs network, so it does not run in CI and it does not run offline.
-`verify_inputs.py` checks its output and needs neither.
-
-    python3 fetch_inputs.py                 # fetch everything declared
-    python3 fetch_inputs.py --target ID     # one target only
-    python3 fetch_inputs.py --selftest      # planted faults, no network
-"""
+"""Fetch every declared Phase A input and write the input manifest."""
 
 import argparse
 import hashlib
@@ -43,11 +30,7 @@ def sha256_file(path):
 
 
 def digest_entries(entries):
-    """Digest of digests, so a manifest edited by hand stops verifying.
-
-    Canonical form is one line per entry, tab separated, sorted by local path.
-    Any field that a later step trusts has to be inside this string.
-    """
+    """Digest of digests, so a manifest edited by hand stops verifying."""
     lines = []
     for e in sorted(entries, key=lambda e: e["local"]):
         lines.append("\t".join([
@@ -137,10 +120,6 @@ def run(only_target=None):
             print("   %s  <- %s  (%s)" % (local, url, exc))
         return 1
     return 0
-
-
-# --------------------------------------------------------------------------
-# selftest: the faults this script exists to avoid, planted and caught
 
 
 def selftest():

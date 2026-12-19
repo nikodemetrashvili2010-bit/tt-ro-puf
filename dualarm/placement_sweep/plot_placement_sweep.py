@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Summarize the placement-density sweep and draw the dispersion figure.
-
-Reads placement_sweep_results.csv (written by run_placement_sweep.sh) and reports
-the Arm A peak-to-peak dispersion across the builds: the median, the full range,
-and any trend with density. The point at the shipped density (60) is called out
-because it re-runs the shipped config and so checks flow determinism against the
-build_current result.
-
-Usage: python3 plot_placement_sweep.py [--csv PATH] [--out PATH] [--ship-pct 5.53]
-"""
+"""Summarize the placement-density sweep and draw the dispersion figure."""
 
 import argparse
 import csv

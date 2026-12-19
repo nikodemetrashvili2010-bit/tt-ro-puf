@@ -1,52 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""What switches beside each ring while it runs, in the release build.
-
-Only one ring runs at a time, so another ring is never the problem. What
-does switch during a run is the 50 MHz clock tree and the registers that
-change on its edges: the window timer and the two stages that sample the
-counter. A ring close to a multiple of the clock with one of those beside
-it can be pulled toward that multiple, and every extraction in this
-directory grounds the neighbours of a ring, so no simulation has had them
-toggling. The 17 September review called the clock's pull the same for all
-48 rings. It is not, it depends on what runs next to each one, and this
-says what does.
-
-Two readings of run 83 (dualarm/build_armc), each with its own parser:
-
-  routed  Arms A and C. The SPEF's coupling capacitance from each ring's
-          31 loop nets to every other net, wire only (PIN_CAP NONE), in
-          four groups: the clock tree (clk and every clknet_ net), the
-          clocked nets (wtimer, cnt_meta and cnt_sync, which change on
-          clock edges while a ring runs), other rings, and the rest. A
-          ring's coupling between its own nets is left out.
-  macros  Arm B. Inside the hardened macro the flow saw a box and the SPEF
-          has nothing, so this reads the DEF: the length of every top-level
-          wire over the ring area, which is the box the macro's LEF
-          obstructs on li1, in the same groups. Only li1, met1, a strip of
-          met2 and a small piece of met3 are obstructed there, so the
-          router was free to cross the rest, and it did.
-
-The lengths are not capacitance. Nothing here extracts the macro's ring
-together with the wires above it.
-
-Checks, each with a planted fault in --selftest that trips it and nothing
-else:
-
-  K01  32 routed rings of 31 loop nets, every coupling node on a net
-  K02  each loop net's caps add up to the total on its D_NET line
-  K03  the clock tree's own D_NETs carry the same coupling to each ring
-  K04  16 macros in the DEF, each where config.json puts it, all N
-  K05  no top-level li1 or met1 shape over a ring area, as the LEF says
-
-K03 is the clock's side of the coupling read again: the SPEF lists every
-coupling capacitor under both of its nets, so the two sums have to agree.
-
-Run:
-  python3 clock_neighbours.py [--csv OUT]   (exit 1 if a check fails)
-  python3 clock_neighbours.py --selftest
-"""
+"""What switches beside each ring while it runs, in the release build."""
 
 import argparse
 import csv
@@ -68,8 +23,8 @@ LOOP_NETS = 31
 RING_RE = re.compile(r"^u_puf\.u_core\.(g_ro_bank|g_armc)\[(\d+)\]\."
                      r"(u_ro|u_roc)\.n\[\d+\]$")
 CLOCKED_RE = re.compile(r"^u_puf\.u_core\.(wtimer|cnt_meta|cnt_sync)\[\d+\]$")
-SAME_TOTAL_PF = 1e-6     # K02, a thousandth of a fF
-SAME_SIDES_PF = 1e-9     # K03, the same numbers summed in another order
+SAME_TOTAL_PF = 1e-6
+SAME_SIDES_PF = 1e-9
 
 
 def unescape(name):
@@ -77,7 +32,6 @@ def unescape(name):
 
 
 def group(name):
-    """clock, clocked, ring or other, for an unescaped net name."""
     if name == "clk" or name.startswith("clknet_"):
         return "clock"
     if CLOCKED_RE.match(name):
@@ -88,7 +42,6 @@ def group(name):
 
 
 def short(name):
-    """A clocked net without the core's prefix, which all of them carry."""
     return name.replace("u_puf.u_core.", "")
 
 
@@ -100,10 +53,7 @@ def ring_of(name):
         m.group(2))
 
 
-# ---------------------------------------------------------------- SPEF
 def read_spef(text):
-    """{net id: {"name", "total", "gnd", "cpl": [(a, b, pF)]}} and the
-    owner of every instance-pin and port node, from the *CONN lists."""
     names, nets, pin_net = {}, {}, {}
     cur, sec = None, None
     for raw in text.splitlines():
@@ -147,7 +97,6 @@ def read_spef(text):
 
 
 def owner(node, nets, pin_net):
-    """The net a node belongs to, or None."""
     if node in pin_net:
         return pin_net[node]
     base = node.split(":")[0]
@@ -155,10 +104,6 @@ def owner(node, nets, pin_net):
 
 
 def routed(nets, pin_net):
-    """Per ring: loop nets, total pF, and coupling pF by group, read from
-    the ring's own nets, with the clock and clocked nets it couples to; and
-    the clock to each ring read from the clock's side, and unresolved
-    nodes."""
     rings = {}
     unresolved = []
     for nid, n in nets.items():
@@ -208,9 +153,7 @@ def routed(nets, pin_net):
     return rings, from_clock, unresolved
 
 
-# ---------------------------------------------------------- DEF and LEF
 def ring_box(lef_text):
-    """The li1 obstruction box of ro_macro_hard, um, and the macro size."""
     body = re.search(r"MACRO ro_macro_hard\b(.*?)END ro_macro_hard",
                      lef_text, re.S).group(1)
     size = tuple(float(v) for v in re.search(
@@ -222,10 +165,6 @@ def ring_box(lef_text):
 
 
 def read_def(text):
-    """(dbu, {macro: (x, y, orient)}, segments, points). Segments are
-    (net, layer, x0, y0, x1, y1) in dbu; points are (net, layer, x, y) for
-    every li1 or met1 shape a route statement puts down at one place: a
-    patch, or a via whose bottom is li1 or met1."""
     dbu = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", text).group(1))
     comps = {}
     for m in re.finditer(r"- (u_rob\d+) ro_macro_hard \+ (?:FIXED|PLACED) "
@@ -258,8 +197,6 @@ def overlap(a0, a1, b0, b1):
 
 
 def macros(dbu, comps, segs, points, box):
-    """Per macro: um of wire over the ring area by group, the clock and
-    clocked nets among them, and the li1 or met1 shapes found there."""
     out = {}
     for inst, (x, y, orient) in comps.items():
         bx0, by0 = x + box[0] * dbu, y + box[1] * dbu
@@ -290,7 +227,6 @@ def macros(dbu, comps, segs, points, box):
     return out
 
 
-# --------------------------------------------------------------- checks
 def run_checks(spef_text, def_text, lef_text, config):
     nets, pin_net = read_spef(spef_text)
     rings, from_clock, unresolved = routed(nets, pin_net)
@@ -418,11 +354,8 @@ def read(path):
         return fh.read()
 
 
-# ------------------------------------------------------------- selftest
 def selftest(spef, deff, lef, config):
-    """Each fault changes one input and must trip its own check only."""
     nets, pin_net = read_spef(spef)
-    # A coupling line in a clock net's section whose other end is a ring.
     target = None
     for nid, n in nets.items():
         if group(n["name"]) != "clock":
@@ -458,7 +391,6 @@ def selftest(spef, deff, lef, config):
         "( %s %s )" % m.groups(), "( %d %s )" % (int(m.group(1)) + 1000,
                                                  m.group(2))))
     flipped = deff.replace(m.group(0), m.group(0)[:-3] + "FS ;")
-    # The DEF escapes the brackets of a name and not its dots.
     x0, y0 = int(m.group(1)), int(m.group(2))
     entry = deff.index("- u_puf.u_core.wtimer\\[0\\] (")
     at = deff.index("\n      NEW ", entry) + 1

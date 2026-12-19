@@ -1,47 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Decks for the operating-point and noise-floor question.
-
-Everything else in this directory asks how far apart the sixteen Arm A rings sit
-at one operating point. This asks a different question: how much does a reading
-move when the operating point moves, and how much does it move when nothing
-moves at all.
-
-The reason it matters is that the compensation residual is only interesting if a
-real measurement can resolve it. A residual of 0.18 percent means nothing if a
-returned count wanders by more than that between windows.
-
-Three sets of decks come out of here, all built from the same shipped netlist
-and SPEF as `gen_dualarm_decks.py`, and in fact from that script's own topology
-builder so the ring cannot drift between the two:
-
-  noise_vdd_<mV>.spice   sixteen Arm A rings at 1.62, 1.80 and 1.98 V, typical
-                         devices, 27 C. Gives the supply pushing figure per ring
-                         and, more to the point, says whether the ring-to-ring
-                         differences move when the supply does.
-
-  noise_temp_<T>.spice   the same sixteen rings at -40, 0, 85 and 125 C at
-                         1.80 V. The 27 C point is the 1.80 V supply deck, so it
-                         is not repeated here.
-
-  noise_jitter.spice     three rings only, the lightest, the median and the
-                         heaviest by ring capacitance, with every internal node
-                         saved and the local slope at the switching threshold
-                         measured on a rising and a falling edge at each node.
-                         That slope plus the node capacitance is what turns
-                         thermal noise into a timing number. No frequency comes
-                         out of this deck; it runs at a tenth of the usual
-                         timestep and stops early.
-
-The 1.80 V deck is a byte-level clone of the shipped nominal deck apart from the
-transient window, so it has to return the archived nominal frequencies. The
-analyzer refuses to report anything if it does not.
-
-Usage:
-    python3 gen_noise_decks.py
-    python3 gen_noise_decks.py --output-dir /tmp/decks
-"""
+"""Decks for the operating point and noise floor question."""
 
 import argparse
 import os
@@ -56,64 +16,30 @@ from gen_dualarm_decks import (            # noqa: E402
 )
 from pdk_paths import atomic_write_text, sky130_spice_paths, spice_path  # noqa: E402
 
-# Supply points, in volts. Plus and minus ten percent around nominal is wider
-# than any regulator on the demo board should ever drift, which is the point:
-# if the ring-to-ring pattern survives that, it survives the real thing.
 SUPPLIES = [1.62, 1.80, 1.98]
 
-# Temperature points, in Celsius. 27 C is covered by the 1.80 V supply deck.
 TEMPS = [-40, 0, 85, 125]
 
-# The temperature sweep at 1.80 V came out almost flat, which is the signature
-# of a stage biased near the point where a falling threshold voltage and a
-# falling mobility cancel. If that is the reason, the cancellation is a property
-# of the overdrive and not of the circuit, so moving the supply has to move the
-# balance: less overdrive should make the ring speed up with heat, more should
-# make it slow down. These four points are that test. Two supplies, the two ends
-# of the temperature range, and the 27 C points already measured in between.
 GRID = [(1.62, -40), (1.62, 125), (1.98, -40), (1.98, 125)]
 
-# Transient length. The slowest point here is 1.62 V or 125 C, and 120 ns holds
-# 25 rising edges at any frequency above 220 MHz, far below anything the corner
-# runs produced. The nominal point keeps the shipped deck's 80 ns instead, so
-# that deck comes out identical to `dualarm_par.spice` apart from its title and
-# has to return the archived nominal frequencies.
 TSTOP_NS = 120
 TSTOP_NOMINAL_NS = 80
 
-# The slope deck is a different measurement and needs a different step. The band
-# it times is a tenth of the supply, which a 555 MHz ring crosses in about four
-# picoseconds, so a 5 ps step would put one or two points inside it and the
-# answer would be the interpolation rather than the circuit. It runs at 0.5 ps
-# instead, and only long enough to reach the tenth edge, which keeps the vector
-# file manageable. A finer step also shifts the frequency slightly, which does
-# not matter here because this deck is not used for frequency.
 TSTOP_JITTER_NS = 40
 TSTEP_JITTER_PS = 0.5
 
-# Edge indices for the frequency measurement. These are the shipped deck's
-# values and they are not free parameters: changing them would break the
-# comparison against the archived nominal log.
 RISE_FIRST, RISE_LAST = 5, 25
 
-# The slope at the switching threshold is measured across a narrow band centred
-# on midpoint, so it is a local derivative and not a 10-to-90 average.
 SLOPE_LO_FRAC, SLOPE_HI_FRAC = 0.45, 0.55
 
-# Edge index for the slope measurement. Late enough that startup is over.
 SLOPE_EDGE = 10
 
 
 def ring_caps(caps):
-    """Total ring capacitance per RO in femtofarads, n0 through n30."""
     return {i: sum(caps.get(net(i, k), 0.0) for k in range(NINV + 1)) * 1000.0
             for i in range(NRO)}
 
 
-# A resistor with a first-order temperature coefficient, driven by a fixed
-# current, reads back the temperature ngspice actually used. R(T) = R0 (1 + tc1
-# (T - TNOM)) with TNOM 27 C by default, so 1 mA through 1 kohm gives 1.000 V at
-# 27 C and 0.01 V per degree away from it. It shares no node with the rings.
 PROBE_R0, PROBE_TC1, PROBE_I = 1000.0, 0.01, 1e-3
 
 
@@ -148,7 +74,6 @@ def header(title, supply, temp):
 
 
 def sweep_deck(title, caps, supply, temp):
-    """Sixteen Arm A rings, one operating point, one frequency per ring."""
     tstop = TSTOP_NOMINAL_NS if (supply == 1.80 and temp == 27) else TSTOP_NS
     out = [header(title, supply, temp)]
     for i in range(NRO):
@@ -172,7 +97,6 @@ def sweep_deck(title, caps, supply, temp):
 
 
 def jitter_deck(title, caps, rings, supply=1.80, temp=27):
-    """Three rings, every internal node saved, slope at threshold on each node."""
     out = [header(title, supply, temp)]
     for i in rings:
         out += emit_ro(i, caps)
@@ -198,9 +122,6 @@ def jitter_deck(title, caps, rings, supply=1.80, temp=27):
     return "\n".join(out) + "\n"
 
 
-# Four ways of asking ngspice for a temperature. Which of them the SKY130
-# corner library actually lets through is a question about the library, not
-# about this circuit, so it gets its own tiny decks that run in a second.
 PROBE_MODES = {
     "none":   dict(card=None,             before=False),
     "after":  dict(card=".temp {T:g}",    before=False),

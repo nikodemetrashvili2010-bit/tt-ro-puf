@@ -1,40 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Compare the lumped and distributed-RC models of the same oscillators.
-
-gen_rc_decks.py writes two decks per oscillator that differ only in how the
-extraction is represented: one total capacitance grounded per net, against the
-per-node capacitances, series resistors and real node-to-node coupling the SPEF
-recorded. Running both isolates the model from everything else, since the cells,
-the corner and the startup are identical.
-
-The first version of this script demanded that the two models rank all sixteen
-oscillators identically. That is the wrong test. Several rings sit within a few
-tenths of a percent of each other, so any small per-ring difference reorders them
-while telling you nothing about whether the model is trustworthy. What matters is
-which claims survive, so this reports four things instead.
-
-  Spread. The headline result is a peak-to-peak percentage, so whether the two
-  models agree on the size of the dispersion is the first question.
-
-  Rank agreement. A high rank correlation means the per-oscillator fingerprint is
-  a property of the layout rather than of the simplification, even if near-tied
-  rings swap places.
-
-  Adjacent-pair bits. The design turns pairs of neighbouring oscillators into
-  response bits, so the decision-relevant question is how many of those
-  comparisons the model change reverses, and how large a gap protects a pair.
-
-  Shift against load. If the heavier rings slow down more under the fuller model,
-  the lumped result understates the dispersion rather than inventing it.
-
-Usage:
-    python3 analyze_rc.py --dir /tmp/rc16 --ro $(seq 0 15)
-
-`--arm C` reads the hand-placed arm's ring nets for the capacitance column,
-and `--csv` writes the table in the layout of rc_validation.csv.
-"""
+"""Compare the lumped and distributed RC models of the same rings."""
 
 import argparse
 import os
@@ -59,7 +26,6 @@ def read_freq(path):
 
 
 def ring_caps(spef_path, arm="A"):
-    """Total extracted ring capacitance per oscillator of one arm, in fF."""
     if not os.path.exists(spef_path):
         return {}
     txt = open(spef_path).read()
@@ -88,7 +54,6 @@ def pearson(xs, ys):
 
 
 def spearman(a, b):
-    """Rank correlation over the shared keys of two {key: value} maps."""
     keys = sorted(set(a) & set(b))
     n = len(keys)
     if n < 3:
@@ -166,7 +131,6 @@ def main(argv=None):
               % (r, "heavier rings slow down more, so the lumped model understates "
                     "the dispersion" if r < -0.3 else "no clear load dependence"))
 
-    # --- the decision-relevant test: adjacent-pair response bits ---
     pairs = [(a, a + 1) for a in range(0, max(lum) + 1, 2) if a in lum and a + 1 in lum]
     flipped, held = [], []
     print()

@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Build the body of a release, from the files rather than from memory.
-
-Item G wants a tagged release carrying hashes of the shipped views and the
-versions behind them. Typing sixteen hex digests by hand is how a release ends
-up with one that does not match, so this prints them, and prints the version
-information next to a blank where the build outputs do not record it.
-
-The blanks are the point. A release note that silently omits the PDK version
-reads as though nobody thought about it. One that names the field and leaves it
-empty says the build did not record it, which is the true state.
-
-Two things this cannot know, both marked TODO in the output, because they live
-in the GitHub run and not in any file here: the SHA that `@ttsky26d` resolved to
-on the day, and the LibreLane version the action used. Read them off the run log
-of the build that produced the shipped GDS and paste them in.
-
-    python3 sim/make_release_manifest.py > /tmp/release_body.md
-"""
+"""Build the body of a release, from the files rather than from memory."""
 
 import hashlib
 import json
@@ -30,8 +13,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from repo_paths import resolve  # noqa: E402
-# The release build, run 83's three arms, since 2026-09-22. Until then this
-# hashed build_current, the two-arm baseline, which is not what gets tagged.
 BUILD = os.path.join(ROOT, "dualarm", "build_armc")
 MACRO = os.path.join(ROOT, "macro", "romacro_final")
 

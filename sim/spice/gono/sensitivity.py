@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Outlier sensitivity and cross-build prediction for the dual-arm result.
-
-Two questions, both answered from checked-in raw files.
-
-1. How much of the 10.5% peak-to-peak spread depends on the single
-   heavy-routing oscillator (RO15, 24.35 fF)? Recompute everything with it
-   left out.
-
-2. Does the capacitance-frequency fit trained on the earlier 32-oscillator
-   build predict the current build per oscillator, not just on average?
-   Train the linear fit on the first build, apply it to the current caps,
-   report per-oscillator error.
-
-Run: python3 sensitivity.py
-"""
+"""Outlier sensitivity and cross-build prediction for the dual-arm result."""
 
 import csv
 import math

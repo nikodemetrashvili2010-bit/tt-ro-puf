@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Characterize the ring tap at the enable-fall boundary.
-
-Reads every sweep_XX.raw.txt written by the decks from gen_gate_sweep.py, finds
-the threshold crossings of the tap waveform, and reports for each enable-fall
-phase how many edges the tap produced and the narrowest pulse near the fall.
-
-Every edge here is a full-swing ring transition. Stopping a free-running ring at
-an arbitrary phase leaves a final pulse whose width depends on the phase and can
-be short; that is inherent to gating any free ring, not a defect of this scheme.
-Whether a short boundary pulse matters is decided at the first ripple flop, not
-at the tap, so the acceptance test lives in gen_flop_sweep.py /
-analyze_flop_sweep.py, which show the flop resolves every phase to a clean rail
-with at most a one-count boundary ambiguity. This script only characterizes the
-tap and flags a genuinely dead ring.
-
-Usage: python3 analyze_gate_sweep.py /tmp/gatesweep [--short-ps 400]
-"""
+"""Characterize the ring tap at the enable-fall boundary."""
 
 import argparse
 import glob
@@ -82,13 +66,11 @@ def main():
             print("%s: ring never ran (%d edges)" % (os.path.basename(path), len(edges)))
             dead += 1
             continue
-        # pulse widths across the whole run; the boundary pulse is in the tail
         widths = [(b[0] - a[0]) * 1e12 for a, b in zip(edges, edges[1:])]
         all_widths.extend(widths)
         tail = widths[-6:] if len(widths) >= 6 else widths
         min_all = min(widths)
         min_tail = min(tail)
-        # settle edges: transitions in the last 5 ns of the run
         t_end = times[-1]
         settle = sum(1 for t, _ in edges if t > t_end - 5e-9)
         note = "short boundary pulse" if min_tail < args.short_ps else "full-width to boundary"

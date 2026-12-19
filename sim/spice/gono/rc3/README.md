@@ -4,8 +4,7 @@ The sixteen Arm A rings and the sixteen Arm C rings of run 83's three-arm
 build (`dualarm/build_armc/`), each as two decks from `gen_rc_decks.py`: one
 with every ring net's extracted capacitance lumped on a single node, one with
 the SPEF's resistors and coupling capacitors wired as extracted. Run on
-2026-09-20 with ngspice 42 against the hand-assembled sky130A tree described
-in `docs/phaseG_spice_rerun.md`, one ngspice thread per deck.
+2026-09-20 with ngspice 42, one thread per deck.
 
     armA/       tt, lumped and RC, 32 decks and their logs
     armC/       the same for Arm C, made with --arm C

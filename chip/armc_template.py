@@ -1,45 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The hand-placed Arm C: scored against the frozen rule, and where one
-template of thirty-two cells could actually go.
-
-G.2's amendment (chip/G2_AMENDMENT.json, 7 September) chose to place all
-512 Arm C cells from one template, fixed by hand, routing left free. It
-said two things had to happen before that is built: the option has to be
-scored against H1 to H6 in G2_CRITERIA.json, and the flow has to be shown
-to hold standard cells FIRM. Run 80 (12 September) held all 512 Arm A
-cells through src/pdn_hook.tcl, so the second is answered. This script is
-the first.
-
-It also asks a question chip/gen_armc.py did not have to ask. Its sixteen
-regions in ARMC_REGIONS.json were drawn for a placer that would work round
-the well taps inside each one. A template placed FIRM at step 21 arrives
-after the taps are in (step 19) and cannot work round anything: a template
-cell on a tap site is an overlap the legalizer refuses. So every region has
-to see its taps at the same offsets, and this script reads the frozen DEF
-to find out whether the recorded regions do (they do not) and where
-regions that do would sit.
-
-What it decides and what it does not. The template geometry is derived:
-one tap pitch wide, four rows tall, two sites held free for the taps, the
-ring's cells packed between them. Two layouts are enumerated, one with
-every region in the column beside Arm A and one split across the die the
-way gen_armc.py split them, because chip/G2_AMENDMENT.json and
-docs/phaseG_design_audit.md pull in opposite directions on that. The
-column is chosen, by CHOSEN_LAYOUT below, and the grounds are in the
-amendment rather than here because the decision is a G.2 matter and not
-a geometric one. gen_placement_cfg.py still emits no Arm C line. Since
-16 September chip/gen_armc_fix.py reads the chosen layout out of
-ARMC_TEMPLATE.json and renders src/armc_fix.tcl from it, so the build
-reads this file at one remove; the order of the cells inside the grid
-is decided there, not here.
-
-Usage:
-    python3 armc_template.py --selftest
-    python3 armc_template.py
-    python3 armc_template.py --json /tmp/armc_template.json
-"""
+"""The hand-placed Arm C scored against the frozen rule, and where its
+32 cell template can go."""
 
 import argparse
 import collections
@@ -61,19 +24,9 @@ COST = os.path.join(HERE, "ARMC_COST.json")
 REGIONS = os.path.join(HERE, "ARMC_REGIONS.json")
 CONFIG = os.path.join(ROOT, "dualarm", "src", "config.json")
 
-# SHA-256 of G2_CRITERIA.json as frozen on 2026-08-27, the same constant
-# g2_decision.py carries. The rule is not re-read from that script.
 FROZEN_SHA256 = \
     "c4e3d3049d0e99b21974bf77413c83a7da90a3a5c18a61bafad5079757a62c77"
 
-# The one input that is an estimate. The frozen rule priced the original
-# Arm C at four days (two of constraint writing, two of iteration) and the
-# ladder at two. This is written on 12 September, after the mechanism was
-# proven on Arm A, and it is not frozen: it rests on what the hook build
-# took on the 11th. It was 3 in the first version of this file and is 4
-# because the cell order inside the template has never been checked
-# against a routed ring, and that is a plausible second build rather than
-# a remote one.
 BUILD_DAYS = 4
 BUILD_DAYS_BASIS = (
     "One day to extend gen_placement_cfg.py so it emits the 512 Arm C "
@@ -89,18 +42,13 @@ BUILD_DAYS_BASIS = (
     "chosen against Arm A as built rather than left at the default. "
     "The two days held back stay held until a build has run with it.")
 
-# Which of the two layouts the build should use. Picked 2026-09-12, the
-# same day both were enumerated. It is NOT part of the frozen G.2 rule
-# and must never be cited as preregistered; the reasoning and what it
-# costs are in chip/G2_AMENDMENT.json under resolution, and in
-# docs/phaseG_run80.md.
 CHOSEN_LAYOUT = "column"
 
 ROWS_TALL = 4
 ARM_A_PREFIX = "u_puf.u_core.g_ro_bank"
 TAP_MASTER = "sky130_fd_sc_hd__tapvpwrvgnd_1"
 ENDCAP_PREFIX = "PHY_"
-TEMPLATE_ORIENT = "FS"     # the row Arm A's bottom ring cell sits on
+TEMPLATE_ORIENT = "FS"
 BOX_KEY = "PL_SOFT_OBSTRUCTIONS"
 
 OPS = {
@@ -132,8 +80,6 @@ class Results(object):
         return [r["id"] for r in self.rows if not r["pass"]]
 
 
-# ------------------------------------------------------------------ the DEF
-
 Row = collections.namedtuple("Row", "y x nsites step orient")
 Cell = collections.namedtuple("Cell", "name master x y orient")
 
@@ -144,11 +90,6 @@ PLACE_RE = re.compile(r"\+ (?:FIXED|PLACED) \( (-?\d+) (-?\d+) \) (\S+)")
 
 
 def read_def(path):
-    """Rows, placed components, units and die, with a regex over the text.
-
-    Shares nothing with tile_budget.py's reader, which is the point: the
-    regions this audits were drawn by code that used that one.
-    """
     text = open(path, encoding="utf-8", errors="replace").read()
     units = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", text).group(1))
     die = tuple(int(v) for v in re.search(
@@ -167,9 +108,6 @@ def read_def(path):
 
 
 def packed_widths(design, masters):
-    """Each master's width from the filled DEF: the gap to the next cell
-    on its row. A master that packs to two different widths is reported as
-    such rather than guessed at."""
     byrow = collections.defaultdict(list)
     for c in design["cells"]:
         byrow[c.y].append(c)
@@ -182,12 +120,7 @@ def packed_widths(design, masters):
     return dict((m, sorted(seen.get(m, ()))) for m in masters)
 
 
-# ------------------------------------------------------------- the geometry
-
 def row_kinds(design):
-    """Every row by y, told band from strip by site count. The band rows
-    run the full width of the die; the strip rows are the fragment beside
-    the macro block. Anything else is a third kind and gets reported."""
     widths = sorted(set(r.nsites for r in design["rows"]))
     widest = widths[-1]
     kinds = {}
@@ -197,12 +130,6 @@ def row_kinds(design):
 
 
 def tap_phase(design, site, half):
-    """The residue, modulo half a tap pitch, of every tap on every row.
-
-    Returns {y: sorted residues} and the tap sites per row. A single-phase
-    row has one residue; a boundary row carries both phases but they are
-    one residue apart by exactly half a pitch, so it has one too.
-    """
     taps = collections.defaultdict(list)
     for c in design["cells"]:
         if c.master == TAP_MASTER:
@@ -213,9 +140,6 @@ def tap_phase(design, site, half):
 
 
 def pitch_from_taps(taps):
-    """The gap between neighbouring taps that occurs most often over the
-    whole die, in sites. Boundary rows carry both phases and so show half
-    of it; every other row shows the pitch itself."""
     gaps = collections.Counter()
     for xs in taps.values():
         xs = sorted(xs)
@@ -225,9 +149,6 @@ def pitch_from_taps(taps):
 
 
 def free_sites(design, site, widths, arma):
-    """Sites a template may use on each row: the row's own span, less the
-    endcap at each end, less every Arm A cell. Taps are not subtracted;
-    the template holds their sites free itself."""
     endcap = collections.defaultdict(set)
     for c in design["cells"]:
         if c.name.startswith(ENDCAP_PREFIX):
@@ -247,9 +168,6 @@ def free_sites(design, site, widths, arma):
 
 
 def groups(design, kinds, rh, orient=TEMPLATE_ORIENT, tall=ROWS_TALL):
-    """Four-row groups, tiled from the first row of the template's
-    orientation in each run of consecutive rows of one kind. Groups never
-    straddle two kinds and never overlap each other."""
     byy = dict((r.y, r) for r in design["rows"])
     ys = sorted(byy)
     out = []
@@ -272,9 +190,6 @@ def groups(design, kinds, rh, orient=TEMPLATE_ORIENT, tall=ROWS_TALL):
 
 def slots_for(design, grp, free, phase, r, width, half, site, rh, box,
               centroid, mid_y):
-    """Every x where a template fits this group with its taps on the
-    reserved sites: the sites free on all four rows, and x0 congruent to
-    the row kind's tap residue less r, modulo half a pitch."""
     common = set.intersection(*[free[y] for y in grp["rows"]])
     want = (phase - r) % half
     out = []
@@ -301,7 +216,6 @@ def slots_for(design, grp, free, phase, r, width, half, site, rh, box,
 
 
 def taps_seen(slot, taps, site, width, r, half):
-    """The tap offsets inside a slot, per row, against the reserved two."""
     seen = []
     ok = True
     for y in slot["rows"]:
@@ -315,8 +229,6 @@ def taps_seen(slot, taps, site, width, r, half):
 
 def best_reserve(design, grps, free, phase_by_kind, width, half, site, rh,
                  box, centroid, mid_y):
-    """The reserved offset that lets the most strip templates fit, ties to
-    the smallest. Counted greedily left to right per group."""
     best = None
     for r in range(0, half):
         n = 0
@@ -336,10 +248,6 @@ def best_reserve(design, grps, free, phase_by_kind, width, half, site, rh,
 
 
 def packed(pool, width):
-    """The most templates each group can hold without overlap: left to
-    right, each one starting where the last ended or later. For windows
-    of one width that greedy walk is the maximum, and it is the walk
-    best_reserve counted."""
     keep = []
     last = {}
     for s in sorted(pool, key=lambda s: (s["y"], s["x"])):
@@ -350,15 +258,12 @@ def packed(pool, width):
 
 
 def pick_nearest(pool, want, width):
-    """Nearest to Arm A's centroid first, drawn from each group's packed
-    set so that no group wastes a slot to a badly placed neighbour."""
     keep = packed(pool, width)
     keep.sort(key=lambda s: (s["dist"], s["y"], s["x"]))
     return keep[:want]
 
 
 def pick_spread(pool, want, width):
-    """Evenly across the width, the way gen_armc.py spread the bands."""
     keep = sorted(packed(pool, width), key=lambda s: (s["x"], s["y"]))
     if len(keep) < want or want == 0:
         return keep[:want]
@@ -403,10 +308,7 @@ def layout_summary(regions, width, site, rh, centroid, die, units):
     }
 
 
-# ---------------------------------------------------------------- the score
-
 def score(criteria, cost, n_rings, region_um2, committed_tiles, build_days):
-    """The hand-placed option's six fields, and the frozen rule applied."""
     priced = [r for r in cost["priced"]["armc"] if r["rings"] == n_rings]
     decode = sorted(set(r["added_decode_um2"] for r in priced))
     pins = sorted(set(r["extra_select_bits"] for r in priced))
@@ -429,7 +331,6 @@ def score(criteria, cost, n_rings, region_um2, committed_tiles, build_days):
         f, op = h.get("field"), h.get("op")
         v = fields.get(f)
         if f not in fields or op not in OPS:
-            # Malformed. T02 reports it; it is not a pass and not a fail.
             hard.append({"id": h.get("id"), "name": h.get("name"),
                          "field": f, "op": op, "threshold": h.get("value"),
                          "value": v, "pass": None, "margin": None})
@@ -460,8 +361,6 @@ def score(criteria, cost, n_rings, region_um2, committed_tiles, build_days):
         "decode_rows_agree": len(decode) == 1 and len(pins) == 1,
     }
 
-
-# ------------------------------------------------------------------- driver
 
 def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
         regions_path=REGIONS, config_path=CONFIG,
@@ -495,7 +394,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
             ", ".join(str(u) for u in unknown) or
             "%d constraints" % len(criteria.get("hard", [])))
 
-    # Arm A, and its masters' widths from the packing.
     arma = [c for c in design["cells"] if c.name.startswith(ARM_A_PREFIX)]
     masters = sorted(set(c.master for c in arma))
     widths = packed_widths(design, masters + sorted(set(
@@ -525,7 +423,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
     if any(widths[m][0] % site for m in masters):
         cell_sites += 1
 
-    # The box, from the cells, against the config.
     if arma:
         bx0 = min(c.x for c in arma)
         by0 = min(c.y for c in arma)
@@ -545,7 +442,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
                 sum(c.y for c in arma) / float(len(arma) or 1))
     arma_rows = len(set(c.y for c in arma))
 
-    # Rows, taps, phase.
     kinds, row_widths = row_kinds(design)
     res.add("T15", "the rows come in exactly two widths, band and strip",
             len(row_widths) == 2,
@@ -582,7 +478,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
                 "strip %d, band %d, modulo %d sites"
                 % (phase_by_kind["strip"], phase_by_kind["band"], half)))
 
-    # Does the ring fit between the two reserved sites.
     per_row = -(-per_ring // ROWS_TALL)
     need = per_row * cell_sites
     res.add("T03", "a ring's cells fit in the sites between the two "
@@ -591,8 +486,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
             "%d cells a row at %d sites is %d, %d available"
             % (per_row, cell_sites, need, half - 1))
 
-    # Arm A cells and the taps and endcaps must never share a site, or the
-    # frozen coordinates could not be replayed after step 19.
     free, span, endcap = free_sites(design, site, widths, arma)
     clash = []
     for c in arma:
@@ -618,7 +511,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
     for s in slots:
         s["taps"], s["taps_ok"] = taps_seen(s, taps, site, width, r, half)
 
-    # Two layouts, neither chosen.
     n_rings = regions["rings"]
     quota = regions.get("quota", {})
     strip_pool = [s for s in slots if s["where"] == "strip"
@@ -647,7 +539,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
             not bad, "%d regions off" % len(bad) if bad else
             "%d regions" % (len(col) + len(three)))
 
-    # The recorded regions, audited the same way.
     audit = []
     patterns = set()
     for reg in regions.get("regions", []):
@@ -677,11 +568,6 @@ def run(def_path=DEF, criteria_path=CRITERIA, cost_path=COST,
             ", ".join("%s %s" % (h["id"], "ok" if h["pass"] else "FAIL")
                       for h in sc["hard"]))
 
-    # The chosen layout has to name one of the two that were enumerated,
-    # or the record carries a decision pointing at nothing. Whether that
-    # layout found all sixteen is not asked here: T07 owns that for the
-    # column and T08 owns it for the three-part, and a check that asked
-    # again would fire alongside whichever of them caught it.
     built = {"column": col, "three_part": three}
     res.add("T14", "the layout the build is to use names one of the two",
             chosen in built,
@@ -817,16 +703,7 @@ def render(out, res):
     return "\n".join(lines)
 
 
-# ----------------------------------------------------------------- selftest
-
 def fixture(tmp, mutate=None):
-    """A small design with the real shape: five full rows below and five
-    above, thirteen narrow rows between, rows alternating N and FS the
-    way the die does, taps at a 56-site pitch staggered by 28 with the
-    band and strip on different phases, an endcap at every row end with a
-    filler packed against it, and two Arm A rings of eight cells packed
-    in the strip. `mutate` edits the dict of texts before they are
-    written."""
     site, rh, units = 460, 2720, 1000
     pitch, half = 56, 28
     band_sites, strip_sites = 300, 188
@@ -858,8 +735,6 @@ def fixture(tmp, mutate=None):
                               t * site, ry, o))
                 tapn += 1
             t += pitch
-    # Two rings of eight in the strip's fifth (FS) and sixth (N) rows,
-    # clear of those rows' taps (142, 198, 254 and 170, 226, 282).
     strip_rows = [r for r in rows if r[2] == strip_sites]
     arma = []
     for ring, ((ry, rx, n, o), start) in enumerate(
@@ -923,8 +798,6 @@ def fixture(tmp, mutate=None):
             {"rings": 8, "added_decode_um2": 70.0,
              "extra_select_bits": 1, "density_label": "mean"}]},
     }
-    # Two recorded regions at different offsets from the tap grid, so
-    # the audit has two patterns to find.
     regs = {
         "rings": n_rings,
         "arm_a_pinned_cells": len(arma),
@@ -1002,14 +875,11 @@ def _wrong_width(o):
 
 
 def _tap_off(text):
-    # the spare strip row's first tap (site 142 on row 18) one site right
     return _swap(text, "+ PLACED ( 65320 48960 ) FS ;",
                  "+ PLACED ( 65780 48960 ) FS ;")
 
 
 def _tap_on_arm_a(text):
-    # a tap on the first ring's sixth inverter, site 226, which is on the
-    # row's own phase so only the clash shows
     m = re.search(r"- u_puf\S+bank\\\[0\\\]\S+u_nand \S+ \+ PLACED "
                   r"\( (\d+) (\d+) \) (\S+) ;", text)
     x = int(m.group(1)) + 18 * 460
@@ -1020,7 +890,6 @@ def _tap_on_arm_a(text):
 
 
 def _too_many_rings(o):
-    # the strip packs seven outside the box; the bands have plenty
     o["rings"] = 8
     o["quota"] = {"strip": 2, "band_low": 3, "band_high": 3}
 
@@ -1038,8 +907,6 @@ def _box_moved(o):
 
 
 def _two_widths(text):
-    # the filler packed after the first ring's buffer moved to site 300,
-    # still on its row, so buf_1 packs to two widths and nothing else
     return _swap(text, "- _after0_ sky130_fd_sc_hd__fill_2 + PLACED "
                  "( 106720 27200 ) FS ;",
                  "- _after0_ sky130_fd_sc_hd__fill_2 + PLACED "
@@ -1051,7 +918,6 @@ def _count_wrong(o):
 
 
 def _third_width(text):
-    # the spare strip row, one site short
     return _swap(text, "ROW ROW_17 unithd 54280 48960 FS DO 188 BY 1",
                  "ROW ROW_17 unithd 54280 48960 FS DO 187 BY 1")
 
@@ -1102,7 +968,6 @@ def selftest():
         else:
             print("  ok    clean fixture passes all %d checks"
                   % len(res.rows))
-        # The fixture's own arithmetic, by hand.
         t = out["template"]
         if t["reserved_tap_sites"] != [t["reserved_tap_sites"][0],
                                        t["reserved_tap_sites"][0] + 28]:
@@ -1125,8 +990,6 @@ def selftest():
                      lay["three_part"]["by_where"]))
             ok = False
         sc = out["score"]["fields"]
-        # 4 regions of 56*460*4*2720 dbu2 = 280.2688 um2, plus 50 decode,
-        # over 4000 free
         want = round(100.0 * (4 * 280.2688 + 50.0) / 4000.0, 2)
         if sc["pct_of_free"] != want or sc["existing_oscillators"] != 32 \
                 or sc["extra_input_pins"] != 1 or sc["tiles_required"] != 4:
@@ -1141,7 +1004,7 @@ def selftest():
             sub = tempfile.mkdtemp(prefix="f_", dir=tmp)
             try:
                 _o, r = fn(sub)
-            except Exception as e:        # a crash is not a detection
+            except Exception as e:
                 print("  FAIL %s crashed on %s: %s" % (cid, what, e))
                 ok = False
                 continue

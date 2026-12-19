@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""magic's 48 ring frequencies, as the one table the amendment reads.
-
-chip/PREREG_AMENDMENT_2.json scores a pair only when the SPEF and magic
-both put it over the abstention line with the same sign. Its magic side is
-magic_rings.csv, and this writes that table from the deck logs that ran:
-decks_base, the layout as submitted, and decks_fill0, the same layout with
-open_pdks fill at the first grid position. The gate writes it again and
-diffs it, so the table cannot drift away from the logs.
-
-A log counts when ngspice printed f and every f it printed agrees. A folder
-counts when it holds the 48 rings, A00 to A15, B00 to B15 and C00 to C15,
-each with its deck and its log, and nothing else that ends in .spice or
-.log. Anything short of that stops the run, because a table quietly
-missing one ring would still read like a table.
-
-    python3 tabulate.py --selftest
-    python3 tabulate.py --csv OUT.csv
-"""
+"""magic's 48 ring frequencies, as the one table the amendment reads."""
 
 import argparse
 import os
@@ -30,8 +13,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = (("magic_MHz", "decks_base"), ("fill0_MHz", "decks_fill0"))
 RINGS = ["%s%02d" % (arm, i) for arm in "ABC" for i in range(16)]
-# ngspice prints "f = 4.730740e+08". Its progress lines end in a bare
-# carriage return, so those are turned into line ends before reading.
 F_LINE = re.compile(r"^f = ([0-9]\.[0-9]+e[+-][0-9]+)[ \t]*$", re.M)
 
 

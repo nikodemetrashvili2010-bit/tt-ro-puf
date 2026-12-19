@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Put generated fill into a design as drawn shapes, so magic extracts it.
-
-magic's sky130A.tech extraction has no rules for its fill types (m1fill
-and the rest sit in no extraction alias), so fill read in as fill would
-add no capacitance at all. Here each fill layer goes onto the drawn layer
-it stands for, flat in the top cell, where every square is a floating
-conductor of its own: li1, met1 to met4 and poly. Left out: FOM (diff)
-fill, which needs implants to mean anything to the extractor and keeps
-0.5 um clear of any diff and poly, and met5 fill, because met5 above the
-tile is Tiny Tapeout's power grid in the chip, not empty space.
-
-Usage: python3 merge_fill.py DESIGN.gds FILL.gds OUT.gds
-"""
+"""Put generated fill into a design as drawn shapes, so magic extracts it."""
 import sys
 
 import klayout.db as db

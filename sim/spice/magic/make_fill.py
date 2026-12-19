@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Fill a layout the way open_pdks' generate_fill.py does, one tile.
-
-Same magic commands as sky130/custom/scripts/generate_fill.py at open_pdks
-8afc8346 (the PDK the shuttle pins): sky130A-GDS.tech, cif ostyle
-wafflefill(tiled), the tile flattened 1.6 um wider than the fill box and
-the box drawn on COMMENT. Two differences, both on purpose:
-
-- one tile, the design's box grown by MARGIN on every side, so the tile
-  edge (where the style keeps 1.5 um clear) is outside the design. In the
-  chip the tile is 700 um and its edges fall wherever they fall
-- the box can be moved down and left by (dx, dy). The fill grid is
-  anchored to the box corner, and where it lands on the chip is not known,
-  so the phase is sampled instead of guessed
-
-Writes OUT, holding only the fill layers (datatype 99 in this tech).
-Usage: python3 make_fill.py DESIGN.gds TOPCELL OUT.gds DX_UM DY_UM TECH
-"""
+"""Fill a layout the way open_pdks' generate_fill.py does, one tile."""
 import os
 import subprocess
 import sys

@@ -1,26 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Monte Carlo uniqueness study for the two-arm RO-PUF.
-
-Models many chips and compares the two arms:
-
-  Arm A  frequency = shared layout bias (same on every chip) + random mismatch
-  Arm B  frequency = random mismatch only (the shared bias is removed by layout)
-
-Each chip's key is a set of pairwise oscillator comparisons. We then measure the
-inter-chip fractional Hamming distance, the fraction of key bits that differ
-between two different chips, averaged over all chip pairs. The ideal for a PUF
-is 0.5.
-
-With these assumed distributions, Arm A sits far below 0.5 because the shared
-bias makes virtual chips produce nearly the same key. Arm B sits near 0.5 by
-construction because its comparisons use symmetric IID random draws. This is
-an architectural toy model, not entropy, uniqueness, or reliability evidence.
-
-Pure standard library, no external packages.
-"""
+"""Monte Carlo uniqueness study for the two-arm RO-PUF."""
 
 import random
 from itertools import combinations
@@ -34,8 +15,7 @@ SEED           = 1
 
 
 def make_keys(spatial):
-    """One key per chip. Each chip adds independent random mismatch to the
-    shared spatial bias, then compares oscillators in pairs."""
+    """One key per chip."""
     keys = []
     for _ in range(N_CHIPS):
         f = [spatial[i] + random.gauss(0.0, SIGMA_MISMATCH) for i in range(N_PER_ARM)]

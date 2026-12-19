@@ -1,58 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Where Arm B's leftover on the release routes comes from.
-
-matched_arm.py asks Section 8.2's questions of the sixteen instances, and
-on run 83's routes one answer came back that the baseline never gave: at tt
-the enable route's capacitance goes with frequency, r = -0.805, p = 0.0002,
-heavier routes slower. The enable sits at the supply the whole time a ring
-runs, so a route on it has nothing to pull with. Either the circuit does
-something I did not expect or the solver does. This file is how I told the
-two apart, on 29 October, and it keeps every run it needed.
-
-The archived tt deck holds all eighteen rings, control, reference and the
-sixteen, in one transient at ngspice's default tolerance. Four things were
-run against it, all at tt:
-
-  rt3     the archived deck again, with one line added to write the
-          waveforms. Its log comes back the archive's to the digit, so the
-          setup is the one that made armb3/
-  rt4     the same with reltol ten times tighter, 1e-4
-  null3   sixteen copies of instance 0 in place of the sixteen, routes and
-  null4   all, each enabled 37 ps after the one before, at both tolerances.
-          One circuit sixteen times: whatever spreads them is the solver
-  alone/  one ring per deck, the reference or one instance with its routes,
-          at three settings, each tighter than the last in tolerance and in
-          the largest step the solver may take
-
-What came back. In rt3 the correlation holds in every window from the
-second rise to the 44th, and each instance keeps its own offset period
-after period, so it is not the start. At 1e-4 it is gone, r = -0.059, and
-the sixteen come out in another order altogether, r = +0.22 between the two
-runs. The copies spread 4.3 ppm and 1.8 where the sixteen spread 32.6 and
-27.1. So the solver puts one circuit in the same place wherever it starts
-it, and different circuits in different places, by tens of ppm, in an order
-that changes with the tolerance.
-
-Alone, the heaviest output route, k08's 45.4 fF, sits 2.33 ppm under the
-reference at the first setting, 0.034 at the second and 0.006 at the third,
-and the heaviest enable route, k14's, 0.76 and then 0.020. That is the
-routes' own effect: nothing a counter can see. Every per-instance number the
-shared deck gives, on either build, is the solver's.
-
-cross reads a wave file into the rising crossings, interpolated the way the
-deck's meas lines do it, and check holds every crossing file to its log's
-own trig and targ times. The wave files run to 46 MB and stay out of the
-repository; the crossings carry everything the report reads.
-
-Run:
-    python3 armb_residual.py make DIR       every deck, from the archived one
-    python3 armb_residual.py cross WAVE CSV [RING]
-    python3 armb_residual.py check          the archive against itself
-    python3 armb_residual.py                the report and its claims
-    python3 armb_residual.py --selftest
-"""
+"""Where Arm B's leftover on the release routes comes from."""
 
 import argparse
 import csv
@@ -78,34 +27,23 @@ DECK = "armb_instances.spice"
 LOG = "armb_instances_out.txt"
 CROSS = "crossings.csv"
 WAVE = "armb_wave.txt"
-# The archived run, and the same deck with the solver held ten times
-# tighter. Nothing else changes but the line that writes the waveforms.
 RUNS = (("rt3", None), ("rt4", 1e-4))
-# And sixteen copies of one instance, the same circuit sixteen times, each
-# started a little later, at both tolerances: what the solver alone spreads.
 NULLS = (("null3", None), ("null4", 1e-4))
 STAGGER_PS = 37.0
-# And one ring alone in a deck, the reference or an instance with its
-# routes, at three settings, each with the tolerance ten times tighter and
-# the step cap at least halved: reltol and the largest step in ps.
 SETTINGS = {"s1": (1e-5, 0.25), "s2": (1e-6, 0.1), "s3": (1e-7, 0.05)}
 ALONE = (("r", "s1"), ("k02", "s1"), ("k08", "s1"), ("k11", "s1"),
          ("k14", "s1"), ("r", "s2"), ("k08", "s2"), ("k14", "s2"),
          ("r", "s3"), ("k08", "s3"))
 NAMES = ["c", "r"] + ["k%02d" % k for k in range(NRO)]
 VECS = ["v(c_out)", "v(r_out)"] + ["v(k%02d_omac)" % k for k in range(NRO)]
-HALF = 0.9                  # half the tt supply, where the deck's meas cross
-W1 = (5, 25)                # the deck's own window, rises 5 to 25
-W2 = (25, 40)               # the later one, rises 25 to 40
-TRIG_TOL_PS = 0.02          # the log prints seven digits, 0.01 ps here
-GAP_PPM = 0.1               # what alone at the tightest setting has to beat
+HALF = 0.9
+W1 = (5, 25)
+W2 = (25, 40)
+TRIG_TOL_PS = 0.02
+GAP_PPM = 0.1
 
-
-# ------------------------------------------------------------------ decks
 
 def make_deck(text, reltol):
-    """The archived deck, one line to write the waveforms and, for the
-    tighter run, one line for the tolerance. Each insertion is counted."""
     lines = text.split("\n")
     save = [i for i, ln in enumerate(lines) if ln.startswith(".save ")]
     quit_ = [i for i, ln in enumerate(lines) if ln == "quit"]
@@ -120,9 +58,6 @@ def make_deck(text, reltol):
 
 
 def make_null(text, reltol, stagger_ps=STAGGER_PS):
-    """Sixteen copies of instance 0, routes and all, each enabled
-    stagger_ps later than the one before. The copies are the same circuit,
-    so whatever spreads them is the solver."""
     lines = text.split("\n")
     head = [i for i, ln in enumerate(lines)
             if ln.startswith("* --- instance ")]
@@ -157,9 +92,6 @@ def make_null(text, reltol, stagger_ps=STAGGER_PS):
 
 
 def make_single(text, ring, reltol, tmax_ps):
-    """One ring alone, the reference or one instance with its routes, with
-    nothing else in the deck to share the solver's steps, and the step
-    capped at tmax_ps as well as the tolerance set."""
     lines = text.split("\n")
     ctl = [i for i, ln in enumerate(lines) if ln.startswith("* --- control")]
     heads = [i for i, ln in enumerate(lines)
@@ -220,12 +152,7 @@ def cmd_make(out):
     return 0
 
 
-# -------------------------------------------------------------- crossings
-
 def crossings(path, val=HALF, names=NAMES):
-    """Rising crossings of every ring's output, interpolated the way the
-    deck's own meas lines do it: the first sample at or above the level
-    after one below it, and a straight line between the two."""
     out = dict((n, []) for n in names)
     prev_t = prev_v = None
     with open(path) as fh:
@@ -272,10 +199,7 @@ def cmd_cross(wave, out, ring=None):
     return 0
 
 
-# ------------------------------------------------------------------- logs
-
 def trig_targ(path):
-    """tp_X = value targ= t25 trig= t5, for every ring, in ps."""
     txt = open(path, errors="ignore").read()
     out = {}
     pat = r"^tp_(\w+)\s*=\s*(\S+)\s+targ=\s*(\S+)\s+trig=\s*(\S+)"
@@ -317,16 +241,12 @@ def features():
             [float(rows[k]["out_cap_fF"]) for k in range(NRO)])
 
 
-# --------------------------------------------------------------- numbers
-
 def tol_label(x):
-    """1e-4 rather than 0.0001 or 1e-04."""
     m, e = ("%.0e" % x).split("e")
     return "%se%d" % (m, int(e))
 
 
 def window(ts, a, b):
-    """Mean frequency between rise a and rise b, MHz, ts in ps."""
     return (b - a) / (ts[b - 1] - ts[a - 1]) * 1e6
 
 
@@ -352,9 +272,6 @@ def periods(ts):
 
 
 def cycle_noise(run, first=2):
-    """Per ring, the scatter of single periods about that ring's own mean,
-    from the second period on, in ppm. Then the scatter across the rings
-    of their means, the part that stays put from cycle to cycle."""
     cr = run["cross"]
     n = min(len(cr["k%02d" % k]) for k in range(NRO)) - 1
     per = [periods(cr["k%02d" % k])[first - 1:n] for k in range(NRO)]
@@ -365,7 +282,6 @@ def cycle_noise(run, first=2):
 
 
 def bits(f):
-    """Matched_arm's arithmetic, on one set of sixteen frequencies."""
     cen = ma.cp.centred(f)
     d = [cen[a] - cen[b] for a, b in ma.PAIRS]
     sp = ma.SIGMA_RING * math.sqrt(2.0)
@@ -374,10 +290,7 @@ def bits(f):
     return ent, gue
 
 
-# ------------------------------------------------------------------ check
-
 def cmd_check(root=ARCH):
-    """The archive against itself: decks, logs, crossings."""
     bad, n = [], 0
     src = open(SRC, encoding="utf-8").read()
     archived = inst.read_log(os.path.join(HERE, "armb3", LOG))
@@ -460,9 +373,6 @@ def cmd_check(root=ARCH):
     print("%d of %d checks pass" % (n - len(bad), n))
     return 1 if bad else 0
 
-
-
-# ----------------------------------------------------------------- report
 
 def cmd_report(root=ARCH, out=print):
     enc, ouc = features()
@@ -551,10 +461,7 @@ def cmd_report(root=ARCH, out=print):
     return dict(win=win, late=late, cyc=cyc, carry=r, shift=shift, gaps=gaps)
 
 
-
 def claims(res, out=print):
-    """What the write-up says, held to the numbers. A rerun that moves
-    any of them fails here rather than leaving the text behind."""
     w, bad = res["win"], []
 
     def want(ok, text):
@@ -584,11 +491,7 @@ def claims(res, out=print):
     return bad
 
 
-# --------------------------------------------------------------- selftest
-
 def _synth_run(root, name, period_ps, offsets_ppm, noise_ps=0.0, seed=1):
-    """A fake run: a log with tp lines and a crossings file, rings rising
-    every period_ps * (1 + offset), started a few ps apart."""
     import random
     rnd = random.Random(seed)
     d = os.path.join(root, name)
@@ -621,7 +524,6 @@ def selftest():
         print("  %s %s" % ("ok   " if good else "WRONG", text))
         return good
 
-    # 1. the deck edit: one line each, nothing else moved
     src = "\n".join(["* deck", ".save v(a)", ".tran 1p 80n", ".control",
                      "run", "print f", "quit", ".endc", ".end"])
     a, b = make_deck(src, None), make_deck(src, 1e-4)
@@ -637,8 +539,6 @@ def selftest():
     except SystemExit:
         ok &= say(True, "a deck without its .save line is refused")
 
-    # 2. the null deck is one circuit sixteen times, and a one-ring deck
-    # keeps its own ring's lines and nobody else's
     real = open(SRC, encoding="utf-8").read()
     null = make_null(real, None)
     blocks = []
@@ -665,7 +565,6 @@ def selftest():
 
     tmp = tempfile.mkdtemp(prefix="armb_residual.")
     try:
-        # 3. crossings out of a wave file, against times set by hand
         wave = os.path.join(tmp, "wave.txt")
         times = [i * 1.0e-12 for i in range(4001)]
         rises = [1000.25e-12, 2750.5e-12, 3500.75e-12]
@@ -690,10 +589,7 @@ def selftest():
                   "rising crossings land where they were put, %.1e s off"
                   % worst)
 
-        # 4. a planted route term is found, and plain noise is not
         period = 1752.4
-        # a longer period for a heavier enable route, which is the sign
-        # the archived run shows
         planted = [0.0, 0.0] + [3.6 * (c - st.mean(enc)) for c in enc]
         root = os.path.join(tmp, "planted")
         _synth_run(root, "rt3", period, planted)
@@ -711,7 +607,6 @@ def selftest():
                   "and shows as cycle noise, %.1f ppm, not as a fixed offset, "
                   "%.2f ppm" % (c["own"], c["fixed"]))
 
-        # 5. the claims trip when the numbers they rest on move
         good = dict(win=dict(rt3=dict(p_en=0.0002, ptp=32.0),
                              rt4=dict(p_en=0.8, ptp=27.0),
                              null3=dict(ptp=4.0), null4=dict(ptp=2.0)),
@@ -736,8 +631,6 @@ def selftest():
     print("self-test %s" % ("passed" if ok else "FAILED"))
     return 0 if ok else 1
 
-
-# ------------------------------------------------------------------- main
 
 def main(argv=None):
     ap = argparse.ArgumentParser(

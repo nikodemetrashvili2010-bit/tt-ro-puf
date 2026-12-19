@@ -1,51 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Turn the operating-point and slope logs into a noise floor.
-
-The compensation work leaves a residual of about 0.18 percent of the arm mean,
-and the mismatch study puts the device-specific part near 0.062 percent. Neither
-number means anything until I know what a single reading can resolve. This
-script produces that floor from three directions.
-
-Supply and temperature. The rings are swept at 1.62, 1.80 and 1.98 V and at -40,
-0, 27, 85 and 125 C. Two things come out. The first is the obvious one, how much
-the absolute frequency moves. The second matters more for a PUF: a bit is the
-sign of a difference between two rings, so a shift that hits all sixteen rings
-equally cancels and only the part that differs between rings can flip a bit. The
-script splits the measured shift into those two parts and reports them
-separately.
-
-The temperature answer at 1.80 V is small enough to be suspicious, so it gets a
-second measurement rather than the benefit of the doubt. Four more runs put the
-two ends of the temperature range at 1.62 and 1.98 V as well. A stage biased
-near the crossover, where a falling threshold voltage and a falling mobility
-cancel, has to respond to that: at less overdrive the ring should speed up with
-heat and at more overdrive it should slow down. If the coefficient just sits
-near zero at all three supplies then the models are not responding and the
-number is worthless. This script prints all three so the reader can tell which
-it is. Every log also states the temperature ngspice used, and that is checked
-against the temperature the deck asked for.
-
-Thermal noise. The slope deck measures dV/dt at the switching threshold on every
-internal node of three rings. Noise on a node moves the crossing time by roughly
-the noise voltage divided by that slope, and the noise voltage on a capacitor is
-about sqrt(gamma*k*T/C). Summing over the 62 transitions in one period gives a
-period jitter, which then averages down over the counting window.
-
-Counter quantization. The design counts ring edges for a fixed number of
-reference-clock cycles and returns an integer, so the reading has a granularity
-of one count no matter how quiet the oscillator is.
-
-Every estimate here is deliberately pessimistic. The excess-noise factor is set
-to the short-channel end, and the node capacitance used is the extracted wire
-capacitance alone, which is smaller than the real node capacitance and therefore
-makes the jitter come out larger than it is.
-
-Run:
-    python3 analyze_noise.py
-    python3 analyze_noise.py --selftest
-"""
+"""Turn the operating point and slope logs into a noise floor."""
 
 import argparse
 import math
@@ -80,19 +36,18 @@ GRID = [(1.62, -40, "noise_vt_1620_m40_out.txt"),
 JITTER_LOG = "noise_jitter_out.txt"
 
 NOM_V, NOM_T = 1.80, 27
-SLOPE_DV_FRAC = 0.10           # the slope band in gen_noise_decks.py
-GAMMA = 2.0                    # channel excess noise factor, short-channel end
+SLOPE_DV_FRAC = 0.10
+GAMMA = 2.0
 K_B = 1.380649e-23
 T_KELVIN = 300.15
-WINDOW_CYCLES = 1000           # reference-clock cycles, fixed in the RTL
+WINDOW_CYCLES = 1000
 FREF_HZ = 25e6
-SIGMA_RING = 0.062             # percent, from sim/spice/mc
-RESIDUAL_PCT = 0.183           # percent, compensation.py leave-one-out residual
-MATCH_TOL = 2e-4               # relative, nominal deck against the archived log
+SIGMA_RING = 0.345
+RESIDUAL_PCT = 0.183
+MATCH_TOL = 2e-4
 
 
 def read_named(path):
-    """Every `name = value` pair ngspice printed, first occurrence wins."""
     out = {}
     with open(path, errors="ignore") as fh:
         for line in fh:
@@ -106,7 +61,6 @@ def read_named(path):
 
 
 def log_temp(path):
-    """The temperature ngspice says it ran at, or None if it did not say."""
     with open(path, errors="ignore") as fh:
         for line in fh:
             m = re.search(r"analysis at TEMP\s*=\s*(-?[0-9.]+)", line)
@@ -128,7 +82,6 @@ def freqs_mhz(path, n=NRO):
 
 
 def parse_spef_caps(path):
-    """Net name to total capacitance in farads."""
     num2name, caps = {}, {}
     with open(path) as fh:
         for line in fh:
@@ -149,7 +102,6 @@ def ring_net(i, k):
 
 
 def fit_slope(xs, ys):
-    """Least-squares slope of y against x."""
     mx, my = st.fmean(xs), st.fmean(ys)
     num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     den = sum((x - mx) ** 2 for x in xs)
@@ -166,13 +118,6 @@ def pair_margins_pct(f):
 
 
 def split_shift(f_point, f_nom):
-    """Common-mode and differential parts of a shift, both in percent.
-
-    The ratio of each ring's frequency to its nominal value is the shift that
-    ring saw. The mean of those ratios is what every ring did together, and the
-    spread around that mean is the only part a difference between two rings can
-    see.
-    """
     r = [p / n for p, n in zip(f_point, f_nom)]
     mean_r = st.fmean(r)
     common = 100.0 * (mean_r - 1.0)
@@ -182,7 +127,6 @@ def split_shift(f_point, f_nom):
 
 
 def load_points(spec, base, want_temp=None):
-    """Read each log, and check the temperature if one was asked for."""
     out = []
     for value, name in spec:
         path = name if os.path.isabs(name) else os.path.join(base, name)
@@ -201,11 +145,6 @@ def load_points(spec, base, want_temp=None):
 
 
 def jitter_from_slopes(log_path, caps, supply=NOM_V):
-    """Per-ring period jitter in seconds, from the slope deck.
-
-    sigma_v = sqrt(gamma k T / C) on each node, sigma_t = sigma_v / slope, and
-    the 62 transitions in one period are treated as independent.
-    """
     d = read_named(log_path)
     dv = SLOPE_DV_FRAC * supply
     rings = sorted({int(m.group(1)) for k in d
@@ -245,7 +184,6 @@ def report(base):
     print("Noise floor and operating-point sensitivity, Arm A of the shipped build")
     print("=" * 72)
 
-    # ---- self check -------------------------------------------------------
     at_nom = dict((v, f) for v, _, f in vdd)[NOM_V]
     worst = max(abs(a - b) / b for a, b in zip(at_nom, nom))
     print(f"\nCheck against the archived nominal run: worst ring differs by "
@@ -261,7 +199,6 @@ def report(base):
     print(f"  nominal: {min(nom):.2f} to {max(nom):.2f} MHz, mean {mean_nom:.2f}, "
           f"{pp:.2f} percent peak to peak")
 
-    # ---- supply -----------------------------------------------------------
     print("\nSupply")
     vs = [v for v, _, _ in vdd]
     push = []
@@ -280,7 +217,6 @@ def report(base):
               f"the part that differs between rings is {dd:.3f} percent "
               f"(worst ring {w:.3f})")
 
-    # ---- temperature ------------------------------------------------------
     print("\nTemperature at 1.80 V")
     curve = [(t, st.fmean(f), 100.0 * (max(f) - min(f)) / st.fmean(f))
              for t, _, f in tmp]
@@ -307,7 +243,6 @@ def report(base):
               f"the part that differs between rings is {dd:.3f} percent "
               f"(worst ring {w:.3f})")
 
-    # ---- is the flat temperature response real? ---------------------------
     grid_points = []
     grid_paths = [(v, tc, os.path.join(base, n)) for v, tc, n in GRID]
     if all(os.path.isfile(p3) for _, _, p3 in grid_paths):
@@ -348,7 +283,6 @@ def report(base):
         print("\n  no supply-by-temperature grid logs yet, so the flat "
               "temperature response at 1.80 V is unexplained")
 
-    # ---- bits -------------------------------------------------------------
     print("\nDo the eight Arm A pair bits survive all of it?")
     every = ([(f"{v:.2f} V at +27 C", f) for v, _, f in vdd]
              + [(f"1.80 V at {tt:+d} C", f) for tt, _, f in tmp if tt != NOM_T]
@@ -376,7 +310,6 @@ def report(base):
         print(f"  all 8 bits keep the same sign at all {len(every)} operating "
               f"points, including the cold and hot ends of both supply extremes")
 
-    # ---- thermal jitter and quantization ----------------------------------
     print("\nWhat a single reading can resolve")
     jpath = os.path.join(base, JITTER_LOG)
     t_window = WINDOW_CYCLES / FREF_HZ
@@ -414,9 +347,6 @@ def report(base):
     print(f"  and {min(margins)/floor:.0f} times below the smallest pair separation")
 
 
-# --------------------------------------------------------------------------
-# self test
-# --------------------------------------------------------------------------
 def _write_log(path, freqs_hz, extra=None):
     with open(path, "w") as fh:
         for i, v in enumerate(freqs_hz):
@@ -432,8 +362,8 @@ def selftest():
     nom = freqs_mhz(NOMINAL_LOG)
     caps = parse_spef_caps(SPEF)
 
-    push_pct_per_v = 12.5          # planted, percent per volt
-    tc_pct_per_c = -0.055          # planted, percent per degree
+    push_pct_per_v = 12.5
+    tc_pct_per_c = -0.055
     tmpdir = tempfile.mkdtemp()
 
     def scaled(mult):
@@ -466,14 +396,12 @@ def selftest():
         print(f"  {label}: planted {want:g}, recovered {got:.9g}  "
               f"{'ok' if good else 'FAIL'}")
 
-    # a pure common-mode shift must show zero differential part
     c, dd, w = split_shift([f * 1.1 for f in nom], nom)
     good = abs(c - 10.0) < 1e-9 and dd < 1e-12
     ok &= good
     print(f"  pure 10 percent common shift: common {c:.6f}, differential {dd:.2e}  "
           f"{'ok' if good else 'FAIL'}")
 
-    # one ring pushed alone must show up as differential, not common
     f2 = list(nom)
     f2[3] *= 1.01
     c, dd, w = split_shift(f2, nom)
@@ -482,9 +410,8 @@ def selftest():
     print(f"  one ring alone by 1 percent: worst ring {w:.6f} percent, "
           f"expected {1.0*(1-1/NRO):.6f}  {'ok' if good else 'FAIL'}")
 
-    # jitter arithmetic against a hand-computed case
     ring = 0
-    dt = 4.0e-12                    # seconds across the 0.18 V band
+    dt = 4.0e-12
     extra = {}
     for k in range(NINV + 1):
         extra[f"tr_{ring}_{k}"] = dt
@@ -504,7 +431,6 @@ def selftest():
           f"{want*1e12:.6f} ps, script {got*1e12:.6f} ps  "
           f"{'ok' if good else 'FAIL'}")
 
-    # counter averaging: quadrupling the window must halve the fractional error
     f_hz = nom[ring] * 1e6
     def frac(window):
         n = f_hz * window / FREF_HZ

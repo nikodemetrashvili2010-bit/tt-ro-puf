@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Lumped ring decks with magic's loads, in gen_rc_decks.py's lumped shape.
-
-Same cells, supply, start-up and measurement as the archived
-rc3/armA/roNN_lumped.spice: a NAND, thirty inv_1, a buf_1 on n15, one
-grounded capacitor per loop node, the period from the buffer's rising
-edges. Only the capacitors differ, and the tap output load
-is held at one value for every ring so it cannot tell rings apart. The
-period here is taken over the 5th to 15th rising edge in a 40 ns run,
-where the archive took the 5th to 25th in 140 ns: ten periods instead of
-twenty, to fit 96 decks into an afternoon on two cores. The check deck
-(the archive's own ro00 loads in this template) says what that costs.
-
-Usage: python3 gen_decks.py LOADS.json MODE OUTDIR LIB CELLS
-       MODE is grounded or floating
-"""
+"""Lumped ring decks with magic's loads, in gen_rc_decks.py's lumped shape."""
 import json
 import os
 import sys

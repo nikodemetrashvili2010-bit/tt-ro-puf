@@ -1,36 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-Nominal Arm B frequency prediction for the hardened ``ro_macro_hard``.
-
-Same methodology as gen_decks.py (the Arm A go/no-go), applied to the hardened
-macro's own routed netlist + nominal SPEF (macro/romacro_final/). Arm B uses
-16 copies of that layout, so this run predicts the same *nominal internal*
-frequency for each copy. It is not a silicon measurement and does not model
-instance-dependent top-level loading, distributed resistance/coupling, local
-mismatch, supply variation, or temperature variation.
-
-One deck, two independent instances driven by the same enable pulse:
-  a_*  CONTROL   : no parasitics. Ring is topologically identical to Arm A's,
-                   so it must agree with the archived Arm A control log
-                   (cross-check that this deck matches the original flow).
-  b_*  PARASITIC : every net loaded with its OpenROAD-extracted total cap
-                   (nom corner) from the macro SPEF. This is a lumped-C
-                   operating-point prediction.
-
-Netlist mirrored from macro/romacro_final/nl/ro_macro_hard.nl.v:
-  en -> clkdlybuf4s25_1 (input1) -> net1 -> NAND.A ; ring: nand2_1 + 30x inv_1,
-  feedback n[30]->NAND.B ; buf_1 taps n[15] -> net2 -> clkdlybuf4s25_1
-  (output2) -> out. Delay buffers are OUTSIDE the loop (delay only, no effect
-  on period). Pin orders verified from macro/romacro_final/spice (magic ext):
-  nand2_1 A B VGND VNB VPB VPWR Y ; inv_1/buf_1/clkdlybuf4s25_1
-  A VGND VNB VPB VPWR X|Y.
-Startup, models, corner, cap-lumping, measurement (rise 5 -> rise 25, f=20/tp)
-all identical to gen_decks.py.
-
-Output: ro_macro_matched.spice. Run it through ../run_ngspice.py so PDK paths
-come from PDK_ROOT rather than a developer-specific absolute path.
-"""
+"""Nominal Arm B frequency for the hardened ro_macro_hard."""
 import re, os, sys
 
 HERE  = os.path.dirname(os.path.abspath(__file__))
@@ -53,14 +23,13 @@ def parse_spef(path):
                 p = line.split()
                 nm = num2name.get(p[1].lstrip("*"))
                 if nm:
-                    name2cap[nm] = float(p[2])               # picofarads
+                    name2cap[nm] = float(p[2])
     return name2cap
 
 def cap_f(pf):
     return f"{pf*1e-12:.6e}"
 
 def emit_ro(tag, caps):
-    """One complete macro instance. tag='a' control / 'b' parasitic."""
     p = f"{tag}_"
     L = [f"* --- {'CONTROL (no parasitics)' if caps is None else 'PARASITIC (macro nom SPEF)'} ---",
          f"X{tag}_dlyin  EN 0 0 VPWR VPWR {p}net1 sky130_fd_sc_hd__clkdlybuf4s25_1",
@@ -79,9 +48,6 @@ def emit_ro(tag, caps):
             c = caps.get(spefname, 0.0)
             if c > 0:
                 L.append(f"C{tag}_{spefname} {localnet} 0 {cap_f(c)}")
-        # 'en' is a macro-boundary pin net; on chip it is driven externally --
-        # load it on the control-side of the input delay buffer anyway for
-        # completeness (outside the loop, no effect on period).
         c = caps.get("en", 0.0)
         if c > 0:
             L.append(f"C{tag}_en EN 0 {cap_f(c)}")

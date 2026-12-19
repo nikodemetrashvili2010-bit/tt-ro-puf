@@ -1,55 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The RTL E.2 and Arm C need, produced by transforming the live design.
-
-An earlier version of this script wrote the three modules from scratch out of
-the pin spec. That was the wrong shape and it cost a day to find out: the
-generated core did not parse, it put the AND gate back on the counter clock
-that July removed, it published the ripple counter before it settled, it
-dropped both clock-domain synchronizers, and it instantiated none of the
-sixteen Arm B macros. Everything the live design had learned since June was
-simply absent, because nothing in the generator had ever read it.
-
-So this one does not write RTL. It reads `dualarm/src/ro_puf_core.v`,
-`ro_puf.v` and `tt_um_ro_puf.v` and applies a list of named edits to them.
-Each edit carries the exact text it replaces and the number of times that
-text must appear. If an anchor is missing, or appears a different number of
-times, the script stops and says which edit and which file. That is the
-point: when the live RTL moves under it, this fails loudly instead of quietly
-reproducing a design that no longer exists.
-
-What the edits add, all of it from E.2 and Arm C:
-
-- a third arm of sixteen rings, so `ro_sel` is six bits and `arm` is two,
-- a two-bit window select choosing one of four preregistered lengths,
-- a sticky overflow flag,
-- a measurement-active flag, which is the window enable brought out,
-- a two-byte version readable in place of the count.
-
-What the edits must NOT disturb, which is the other half of the job:
-
-- `tff_clk[0] = sel_ro`, the ungated counter clock,
-- the stopped-ring settle handshake and the two-flop counter sampler,
-- the control synchronizer in the top, which now has to carry four more
-  asynchronous pins than it did,
-- the sixteen `ro_macro_hard` instances, whose names are placement keys,
-- `ena` folded into the asynchronous project reset.
-
-`chip/lint_rtl.py` is the independent reader that holds the output to all of
-those. This script checks the transformation itself: that every anchor
-matched, that everything no edit touched survives byte for byte, and that
-what the edits wrote agrees with the spec they came from.
-
-**Still not simulated.** Behaviour is the build's job and the stimulus for it
-is generated here, from the acceptance table rather than by hand.
-
-Usage:
-    python3 gen_e2_rtl.py --selftest
-    python3 gen_e2_rtl.py
-    python3 gen_e2_rtl.py --emit chip --csv chip/e2_tb_plan.csv
-    python3 gen_e2_rtl.py --diff        # show what the edits do
-"""
+"""The RTL E.2 and Arm C need, made by transforming the live design."""
 
 import argparse
 import collections
@@ -65,15 +17,12 @@ ROOT = os.path.dirname(HERE)
 OBS_JSON = os.path.join(HERE, "OBSERVABILITY.json")
 REGIONS_JSON = os.path.join(HERE, "ARMC_REGIONS.json")
 LIVE_DIR = os.path.join(ROOT, "dualarm", "src")
-# The two-arm design as chip/archive_baseline.py froze it in G.3 step 1.
 FROZEN_DIR = os.path.join(ROOT, "dualarm", "build_2arm_frozen", "dualarm_src")
 
 N_PER_ARM = 16
 CNT_W = 16
 TOP = "tt_um_nikodemetrashvili20_ro_puf"
 
-# live file -> emitted file. The emitted names are flat and keep the e2_
-# prefix, because chip/ is mirrored flat and the gate diffs them by name.
 SOURCES = collections.OrderedDict([
     ("ro_puf_core.v", "e2_ro_puf_core.v"),
     ("ro_puf.v", "e2_ro_puf.v"),
@@ -102,14 +51,6 @@ class AnchorError(Exception):
 
 
 class Edit(object):
-    """One named change to one live file.
-
-    `old` has to appear exactly `count` times or the edit refuses to apply.
-    An edit that quietly matched nothing, or matched twice and changed only
-    the first, is how a generator drifts away from its source without
-    anybody noticing.
-    """
-
     def __init__(self, eid, why, old, new, count=1):
         self.id = eid
         self.why = why
@@ -134,19 +75,10 @@ def apply_edits(text, edits, fname):
 
 
 def residue(text, blocks):
-    """What is left of a file once every edited region is taken out of it.
-
-    Run over the live text with the edits' `old` blocks and over the emitted
-    text with their `new` blocks, the two remainders have to be identical.
-    That is the whole preservation claim in one line: everything no edit
-    named came through untouched.
-    """
     for b in blocks:
         text = text.replace(b, "\x00")
     return text
 
-
-# --------------------------------------------------------------- spec bits
 
 def window_constants(obs):
     w = obs["windows"]
@@ -154,7 +86,6 @@ def window_constants(obs):
 
 
 def input_bits(obs, port):
-    """Bits of `port` the spec gives a job to, as an input."""
     return sorted(p["bit"] for p in obs["pin_map"]
                   if p["port"] == port and p["direction"] == "in"
                   and p["owner"] != "spare")
@@ -166,7 +97,6 @@ def output_bits(obs, port):
 
 
 def bit_ranges(bits):
-    """[7, 6, 5, 4, 0] -> ['7:4', '0'], high to low."""
     out = []
     for b in sorted(bits, reverse=True):
         if out and out[-1][1] == b + 1:
@@ -193,10 +123,6 @@ def pin_map_comment(obs):
 
 
 def sync_bundle(obs):
-    """The concatenation the first synchronizer stage samples, and where each
-    control signal lands in it. ui_in first at the bottom so the existing bit
-    positions do not move, which keeps the start/arm/idx/byte decodes and the
-    host protocol exactly where they were."""
     order = []
     for b in range(8):
         order.append(("ui", b))
@@ -229,14 +155,11 @@ def uio_out_concat(obs, drivers):
 
 
 def unused_concat(obs):
-    """uio_in bits nothing reads: the output pins and the spares."""
     read = set(input_bits(obs, "uio"))
     dead = [b for b in range(8) if b not in read]
     return "&{%s, 1'b0}" % ", ".join("uio_in[%s]" % r
                                      for r in bit_ranges(dead))
 
-
-# ------------------------------------------------------------- core edits
 
 def core_edits(obs, regions):
     sel = regions["select"]["select_bits"]
@@ -414,8 +337,6 @@ def core_edits(obs, regions):
     return e
 
 
-# -------------------------------------------------------------- puf edits
-
 def puf_edits(obs, regions):
     sel = regions["select"]["select_bits"]
     arms = regions["select"]["arm_bits"]
@@ -480,10 +401,7 @@ def puf_edits(obs, regions):
     return e
 
 
-# -------------------------------------------------------------- top edits
-
 def bit_named(obs, pos, needle):
-    """Where a pin the spec names by hand lands in the synchronized bundle."""
     hits = [p for p in obs["pin_map"] if needle in p["name"]]
     if len(hits) != 1:
         raise AnchorError("the pin map has %d pins matching %r, wanted 1"
@@ -493,7 +411,6 @@ def bit_named(obs, pos, needle):
 
 
 def slice_named(obs, pos, needles):
-    """A contiguous slice of the bundle, given the pins in bit order."""
     idx = [bit_named(obs, pos, n) for n in needles]
     for a, b in zip(idx, idx[1:]):
         if b != a + 1:
@@ -688,8 +605,6 @@ def all_edits(obs, regions):
     ])
 
 
-# ---------------------------------------------------- a little Verilog
-
 MODULE_RE = re.compile(r"^\s*module\s+(\w+)\s*(?:#\s*\(.*?\)\s*)?\((.*?)\)\s*;",
                        re.S | re.M)
 PORT_DECL_RE = re.compile(
@@ -700,12 +615,6 @@ ALWAYS_RE = re.compile(r"always\s*@\s*\(([^)]*)\)")
 
 
 def clocked_blocks(body):
-    """(sensitivity, text) for every clocked always block in a module body.
-
-    A block runs from its own `always @` to the next one, or to the end of
-    the module. Combinational blocks are skipped: the window mux is an
-    `always @(*)` writing a reg, and a reset on it would mean nothing.
-    """
     hits = list(ALWAYS_RE.finditer(body))
     out = []
     for i, mo in enumerate(hits):
@@ -717,11 +626,6 @@ def clocked_blocks(body):
 
 
 def parse_modules(text):
-    """Module names, their port lists and their declared registers.
-
-    Deliberately small. It reads one dialect, the one this project writes,
-    and a parser that accepts less is a parser that catches more.
-    """
     out = {}
     for mo in MODULE_RE.finditer(text):
         name = mo.group(1)
@@ -737,14 +641,6 @@ def parse_modules(text):
 
 
 def pin_uses(text, port, bits):
-    """How many times each bit of a packed port is named.
-
-    A bit counts when it appears on its own, `ui_in[6]`, and also when it
-    falls inside a slice, `ui_in[5:2]`. Counting only the first form would
-    call the four ro_idx bits unread, because the top takes them as one
-    slice, and a check that is wrong about the design it reads is worse than
-    no check.
-    """
     seen = collections.Counter()
     for b in range(bits):
         seen[b] = len(re.findall(r"\b%s\[%d\]" % (port, b), text))
@@ -756,7 +652,6 @@ def pin_uses(text, port, bits):
 
 
 def reset_branch(code):
-    """The body of `if (!rst_n) begin` up to its `end else begin`."""
     i = code.find("if (!rst_n) begin")
     if i < 0:
         return ""
@@ -765,14 +660,6 @@ def reset_branch(code):
 
 
 def sampler_rhs(code):
-    """What the first synchronizer stage in the top samples.
-
-    Found by name rather than by position: the top has three async_reg
-    registers and the first of them is the reset synchronizer, not this one.
-    Every right-hand side assigned to a candidate is taken together, because
-    one of them is the reset value and reading only the first would call the
-    whole bundle unsynchronized.
-    """
     names = re.findall(r'async_reg\s*=\s*"true"\s*\*\)\s*reg'
                        r'\s*(?:\[[^\]]*\])?\s*(\w+)', code)
     for n in names:
@@ -782,12 +669,7 @@ def sampler_rhs(code):
     return ""
 
 
-# ---------------------------------------------------------- the stimulus
-
 def gen_tb_plan(obs):
-    """Stimulus for every acceptance test, derived from the table rather than
-    written out, so a test cannot exist without a vector or a vector without
-    a test."""
     wins = window_constants(obs)
     sel = dict((w, i) for i, w in enumerate(wins))
     rows = [("id", "kind", "arm", "ro_idx", "sweep", "win_sel", "rd_ver",
@@ -814,14 +696,6 @@ def gen_tb_plan(obs):
     return rows
 
 
-# ---------------------------------------------------------------- checks
-
-# Lines the live design earned and that no edit is allowed to take away.
-# Every one of them is a decision with an argument behind it: the ungated
-# counter clock has a SPICE phase sweep, the settle handshake is why a torn
-# word is never published, cnt_rst_n is why each measurement starts clean,
-# and ena in the asynchronous reset is why deselection stops an oscillator
-# when the reference clock has stopped.
 SURVIVORS = {
     "e2_ro_puf_core.v": [
         "    assign tff_clk[0] = sel_ro;",
@@ -873,9 +747,6 @@ def run_checks(obs, regions, emitted, tb_rows, counts, live, config):
             "differs: %s" % (", ".join(sorted(set(got) ^ set(want_top)))
                              or "none"))
 
-    # R03 is one property and not two. A pin read straight off the port and a
-    # pin never read at all are the same bug from the design's point of view:
-    # the value that reaches the core did not come through the synchronizer.
     rhs = sampler_rhs(top["body"])
     ui_seen = pin_uses(rhs, "ui_in", 8)
     uio_seen = pin_uses(rhs, "uio_in", 8)
@@ -984,26 +855,7 @@ def run_checks(obs, regions, emitted, tb_rows, counts, live, config):
     return res
 
 
-# ----------------------------------------------------------------- build
-
 def source_dir():
-    """Where the untransformed two-arm design is.
-
-    Before G.3 step 2 that is dualarm/src. Step 2 copies the emitted modules
-    over it, and from that moment the live tree IS the three-arm design and
-    this transformation has no input left. The plan written on 31 August
-    dealt with that by retiring this script from the gate along with the
-    drafts it diffs, which would have thrown away the checks, the control
-    and the sixteen planted faults on the day they stopped being
-    hypothetical.
-
-    Step 1 freezes the two-arm sources first, so there is a better answer:
-    read them from the archive, and let the gate diff the emitted modules
-    against what is installed in dualarm/src. That is a stronger claim than
-    the draft diff made. It says the design going to the chip is exactly
-    what transforming the recorded two-arm design produces, and it says it
-    again every time CI runs.
-    """
     if os.path.isdir(FROZEN_DIR):
         probe = os.path.join(LIVE_DIR, "ro_puf_core.v")
         if os.path.exists(probe):
@@ -1014,13 +866,6 @@ def source_dir():
 
 
 def read_live(dirpath=None):
-    """The live design, with line endings normalised.
-
-    dualarm/src carries a mix: ro_puf_core.v is LF, ro_puf.v is CRLF and
-    tt_um_ro_puf.v has both. Text mode folds all of them to \\n on the way in
-    and the emitter writes \\n on the way out, so the emitted files are the
-    same bytes on any machine and the gate's diff means something.
-    """
     d = dirpath or source_dir()
     out = collections.OrderedDict()
     for n in SOURCES:
@@ -1041,27 +886,10 @@ def read_config(dirpath=None):
 
 
 def already_installed(live):
-    """Has the live design already had these edits installed over it?
-
-    The transformation is one-shot by construction. G.3 step 2 copies the
-    emitted modules over `dualarm/src/`, and from that moment the live design
-    IS the three-arm design, so every anchor here refers to text that no
-    longer exists. Sixteen anchor misses is a true report and a useless one,
-    so say the useful thing instead: this script has done its job and its
-    four commands in the archived-evidence job come out of the gate at the
-    same time as the install, along with the drafts they diff against.
-    """
     return "begin : g_armc" in live.get("ro_puf_core.v", "")
 
 
 def build_all(obs, regions, live, edits=None):
-    """Transform, counting every anchor as it goes.
-
-    An edit whose anchor does not match the number of times it declared is
-    not applied at all, and R14 reports it. Half-applying a set of edits
-    would leave RTL that is neither the live design nor the intended one,
-    which is the worst of the three.
-    """
     edits = edits if edits is not None else all_edits(obs, regions)
     emitted = collections.OrderedDict()
     counts = []
@@ -1085,8 +913,6 @@ def unified(live, emitted):
     return "\n".join(out)
 
 
-# -------------------------------------------------------------- selftest
-
 def _live_sub(live, name, old, new, count=1):
     out = dict(live)
     if out[name].count(old) != count:
@@ -1098,8 +924,6 @@ def _live_sub(live, name, old, new, count=1):
 
 
 def _edit_sub(edits, fname, eid, old, new):
-    """Change one edit's replacement text. This is the realistic fault: the
-    live design is fine and the generator writes the wrong thing."""
     out = dict((k, list(v)) for k, v in edits.items())
     for e in out[fname]:
         if e.id == eid:
@@ -1148,9 +972,6 @@ def selftest():
         print("  the transformed live design passes all %d checks"
               % len(res.rows))
 
-    # Control. With no edits at all the output is the live two-arm design,
-    # and the checks that are about E.2 and Arm C have to fail on it. A check
-    # that passes on the design it was written to reject has tested nothing.
     ctl = _state(live, obs, regions, config,
                  dict((k, []) for k in SOURCES))
     cres = _evaluate(ctl)
@@ -1225,9 +1046,6 @@ def selftest():
         return st
 
     def f_r11(st):
-        # Dropped by name, not by position. The last row is the only one that
-        # exercises Arm C, so taking it off the end trips R12 as well and the
-        # fault stops saying which check caught it.
         st["post"].append(lambda e, t: (
             e, [r for r in t if r[0] != "E2-15"]))
         return st
@@ -1249,10 +1067,6 @@ def selftest():
         return st
 
     def f_r15(st):
-        # An edit that reintroduces the AND gate the live core removed in
-        # July. This is the fault of record: it is legal Verilog, it changes
-        # no port, and only a check that knows the line is load-bearing can
-        # see it.
         ed = dict((k, list(v)) for k, v in st["edits"].items())
         ed["ro_puf_core.v"].append(Edit(
             "CXX", "the July bug, put back",
@@ -1330,8 +1144,6 @@ def selftest():
     print("\n  %s" % ("all faults isolated" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# ---------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

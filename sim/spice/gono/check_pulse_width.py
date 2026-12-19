@@ -1,26 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-What clock pulse width the PDK itself promises for the counter's first flop.
-
-The boundary sweeps show the flop resolving to a clean rail on every phase, but
-SPICE resolving a pulse is not the same claim as the vendor having characterized
-the cell at that width. B00 at its own threshold hands the flop an 80 ps clock
-high, which is narrow enough that I want the library's opinion and not only the
-simulator's.
-
-Liberty writes this two different ways depending on who generated it, either as
-a min_pulse_width_high attribute on the pin or as a timing group whose
-timing_type is minimum_pulse_width with rise and fall constraint tables. This
-reads both, and if it finds neither it prints what it did find rather than
-returning a quiet answer, because the first version of this script reported "no
-CLK pin" when the real problem was that it only knew one of the two spellings.
-
-Run (WSL, PDK_ROOT set):
-    python3 check_pulse_width.py
-    python3 check_pulse_width.py --narrowest 80
-"""
+"""What clock pulse width the PDK promises for the counter's first flop."""
 import argparse
 import glob
 import os
@@ -34,15 +15,10 @@ from pdk_paths import sky130_spice_paths  # noqa: E402
 CELL = "sky130_fd_sc_hd__dfrtp_2"
 CLK = "CLK"
 
-# The Liberty that matches each corner the decks use. Named rather than pattern
-# matched, because the first version took the first file whose name contained
-# "ff" and got ff_100C_1v65, which is not the corner anything here ran at. It
-# reported 109.4 ps where the real corner promises 77.5, and that flipped the
-# verdict. Getting the corner wrong is the whole failure mode of this check.
 CORNER_LIB = {
-    "ff": "sky130_fd_sc_hd__ff_n40C_1v95.lib",   # -40 C, 1.95 V
-    "tt": "sky130_fd_sc_hd__tt_025C_1v80.lib",   #  25 C, 1.80 V
-    "ss": "sky130_fd_sc_hd__ss_100C_1v60.lib",   # 100 C, 1.60 V
+    "ff": "sky130_fd_sc_hd__ff_n40C_1v95.lib",
+    "tt": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+    "ss": "sky130_fd_sc_hd__ss_100C_1v60.lib",
 }
 
 
@@ -52,7 +28,6 @@ def lib_dir():
 
 
 def block(text, start):
-    """Text of the brace block that opens at or after `start`."""
     i = text.index("{", start)
     depth, j = 0, i
     while j < len(text):
@@ -67,20 +42,17 @@ def block(text, start):
 
 
 def group(text, keyword, name=None):
-    """First `keyword (name) { ... }` block, quotes optional."""
     want = r'"?%s"?' % re.escape(name) if name else r'[^)]*'
     m = re.search(r"\b%s\s*\(\s*%s\s*\)" % (re.escape(keyword), want), text)
     return block(text, m.end()) if m else None
 
 
 def first_value(text):
-    """The first number inside a values(...) list."""
     m = re.search(r"values\s*\(\s*\"?\s*([-0-9.eE]+)", text)
     return float(m.group(1)) if m else None
 
 
 def pulse_widths(pin_text):
-    """ps, from either Liberty spelling. None if this file does not say."""
     out = {}
     for edge in ("high", "low"):
         m = re.search(r"\bmin_pulse_width_%s\s*:\s*([-0-9.eE]+)" % edge, pin_text)

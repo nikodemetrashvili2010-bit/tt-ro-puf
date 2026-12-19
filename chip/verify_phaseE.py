@@ -1,39 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Re-derive Phase E's four days of numbers with code that shares none.
-
-Every number appearing in prose has to be re-derivable by a script that does
-not share code with the one that produced it. `verify_predictability.py`
-exists for that reason and writes its own SPEF parser and its own
-least-squares solver rather than importing the ones under test. This is the
-same job for Phase E.
-
-So nothing here imports `tile_budget`, `armc_cost`, `g2_decision` or
-`observability_spec`. The DEF is parsed again, from scratch, by a different
-method: instead of recovering cell widths from abutment, this reads the row
-geometry and the component positions and reconstructs each row's occupancy
-as a set of intervals, which reaches the same area a different way. The
-netlist is read again. The SPEF is read again. The corner decks are read
-again. Then every claim the four writeups make is checked against what comes
-back.
-
-There is one deliberate exception and it is not a shortcut. Cell widths
-cannot be had from anywhere else: there is no LEF in this repository and the
-placement is the only source. So this script recovers them by the same idea
-and a different algorithm, sorting each row and differencing neighbours
-without the cross-row consistency step, and then requires the two answers to
-agree exactly. If they ever differ, both are wrong until somebody works out
-why.
-
-The last check is a control. The whole verification re-runs against a DEF
-whose component positions have been permuted inside their rows, and it has to
-fail. A check suite that passes on scrambled input is not checking anything.
-
-Usage:
-    python3 verify_phaseE.py --selftest
-    python3 verify_phaseE.py
-"""
+"""Re-derive the numbers from Phase E's first four days with code that
+shares none of theirs."""
 
 import argparse
 import collections
@@ -59,8 +28,8 @@ ARTEFACTS = {
     "criteria": "G2_CRITERIA.json",
 }
 
-TOL_AREA = 0.01          # um2. The JSONs round to three decimals.
-TOL_LEN = 0.05           # um
+TOL_AREA = 0.01
+TOL_LEN = 0.05
 
 
 class Results(object):
@@ -77,19 +46,6 @@ class Results(object):
 
 
 def sha256_file(path):
-    """The bytes a checkout produces, not the bytes on this disk.
-
-    `.gitattributes` opens with `* text=auto`, so git stores a text file
-    with LF endings whatever the machine that wrote it used. Hash the raw
-    bytes of a CRLF file and the number recorded is one CI can never
-    reproduce. That is what put TILE_BUDGET.json's macro_lef entry wrong
-    on 31 August and held the evidence gate red for five pushes.
-
-    The test below is git's own and both halves of it matter: a NUL in
-    the first 8000 bytes, or a carriage return with no line feed behind
-    it, and git leaves the file alone. It reads no attributes, which is
-    safe only while no explicit rule contradicts the heuristic, and that
-    is what chip/hash_stability.py H03 and H04 are there to require."""
     with open(path, "rb") as fh:
         blob = fh.read()
     if b"\x00" in blob[:8000] or blob.count(b"\r") != blob.count(b"\r\n"):
@@ -105,13 +61,7 @@ def close(a, b, tol):
     return abs(float(a) - float(b)) <= tol
 
 
-# ------------------------------------------------ a second reading of a DEF
-
 def read_def(text):
-    """Rows, components and routed length. Written to a different shape from
-    the one under test: a dict of plain tuples, not namedtuples, parsed with
-    its own patterns, and the row records keep their raw DO/STEP rather than
-    a precomputed site count."""
     units = int(re.search(r"UNITS DISTANCE MICRONS (\d+)", text).group(1))
     m = re.search(r"DIEAREA\s*\(\s*(-?\d+)\s+(-?\d+)\s*\)\s*"
                   r"\(\s*(-?\d+)\s+(-?\d+)\s*\)", text)
@@ -133,14 +83,6 @@ def read_def(text):
 
 
 def widths_by_differencing(d):
-    """Cell widths, again, by a different route.
-
-    The version under test groups every abutment in the design and demands
-    one gap per master. This one walks each row alone, takes the difference
-    to the next origin, and keeps the smallest it ever sees. No cross-row
-    agreement is required here, which is exactly why the two answers agreeing
-    is worth something.
-    """
     rowy = set(r["y"] for r in d["rows"])
     out = {}
     for y in sorted(rowy):
@@ -161,13 +103,6 @@ def row_height_of(d):
 
 
 def occupancy_by_intervals(d, widths):
-    """Row occupancy as intervals rather than as a sum of cell areas.
-
-    Each row becomes a list of half-open spans, the spans are merged, and the
-    merged length is compared with the row's own site span. It reaches the
-    same conclusion as adding up cell areas and it would notice an overlap
-    that a plain sum would hide.
-    """
     rh = row_height_of(d)
     by_y = collections.defaultdict(list)
     for c in d["comps"]:
@@ -195,9 +130,6 @@ def occupancy_by_intervals(d, widths):
 
 
 def routed_length(text):
-    """Total routed length per layer, walked with a different state machine:
-    this one expands `*` up front into explicit coordinates before measuring,
-    instead of carrying the previous point through the measurement."""
     mo = re.search(r"^NETS \d+ ;$", text, re.M)
     if not mo:
         raise ValueError("no NETS section")
@@ -208,17 +140,6 @@ def routed_length(text):
         if not chunk.strip():
             continue
         name = strip(chunk.split()[0])
-        # A segment is a layer, then optionally TAPER, TAPERRULE <rule> or
-        # STYLE <n>, then coordinate groups, then at most one via name.
-        #
-        # Both of those optional halves cost a run. Letting the via name take
-        # any token ran straight past the next NEW and folded two segments
-        # into one. Then leaving TAPER out skipped the clock net's segments
-        # entirely, because clknet_0_clk is routed under a non-default rule
-        # and every one of its met1 runs reads `met1 TAPER ( ... )`. That was
-        # 33835 units of met1 missing, and the only reason it was noticed is
-        # that armc_cost.py, which splits on the keywords instead of matching
-        # the whole segment, got it right and the two totals disagreed.
         for seg in re.finditer(
                 r"(?:\+ ROUTED|NEW)\s+(li1|met[1-5])"
                 r"((?:\s+TAPER|\s+TAPERRULE\s+\S+|\s+STYLE\s+\d+)*)"
@@ -252,17 +173,7 @@ def spef_caps(text):
     return out
 
 
-# ------------------------------------------------------------- the verifier
-
 def relabel_layers(text, _seed=SEED):
-    """A second control, aimed at the half the first one cannot reach.
-
-    Permuting placement leaves the NETS section untouched, so it says nothing
-    about routing. This one moves every routed segment up one metal layer,
-    cyclically. The total length is unchanged, so a check that only adds
-    everything up will not notice; the per-layer figures and every
-    utilisation are wrong, and those are the numbers the writeup quotes.
-    """
     mo = re.search(r"^NETS \d+ ;$", text, re.M)
     body = text[mo.end():].split("END NETS", 1)[0]
     order = ["met1", "met2", "met3", "met4", "met5"]
@@ -288,7 +199,6 @@ def verify(paths, artefacts, res, scrambler=None):
     def um2(v):
         return v / u / u
 
-    # ---------------------------------------------------------------- E.1a
     x0, y0, x1, y1 = d["die"]
     res.add("V01", "the die is the size TILE_BUDGET.json records",
             close(um2((x1 - x0) * (y1 - y0)), b["die"]["area_um2"], TOL_AREA)
@@ -344,11 +254,6 @@ def verify(paths, artefacts, res, scrambler=None):
             and close(um2(free + held), um2(row_area), TOL_AREA),
             "free %.3f, held %.3f" % (um2(free), um2(held)))
 
-    # The four-part sum is true by construction, because the margin is the
-    # residual, so it is not checked here and is not evidence anywhere. What
-    # is checked is the term that made the first version of that sum wrong:
-    # the row area running through the macro block's bounding box, measured
-    # again here from the row records and the macro positions.
     mw, mh = 60000, 40000
     macs = [c for c in d["comps"] if c["master"] == "ro_macro_hard"]
     bx0 = min(m["x"] for m in macs)
@@ -385,7 +290,6 @@ def verify(paths, artefacts, res, scrambler=None):
             and close(um2(per_ring), b["arm_a"]["area_per_ring_um2"], 0.001),
             "%d rings, %.4f um2 each" % (len(rings), um2(per_ring)))
 
-    # ---------------------------------------------------------------- E.1b
     with open(paths["def"], "r", encoding="utf-8") as fh:
         raw = fh.read()
     per_layer, per_net = routed_length(scrambler(raw) if scrambler else raw)
@@ -453,8 +357,6 @@ def verify(paths, artefacts, res, scrambler=None):
                 for k in got),
             ", ".join("%s %.4f" % (k, got[k]) for k in sorted(got)))
 
-    # The priced table is arithmetic on those densities, so it is redone here
-    # rather than trusted.
     cell = c["measured"]["arm_a"]["area_per_ring_um2"]
     inv = c["cell_area_um2"]["inv_1"]
     bad_price = []
@@ -470,7 +372,6 @@ def verify(paths, artefacts, res, scrambler=None):
     res.add("V13", "every priced total is its own arithmetic",
             not bad_price, "differ: %s" % (", ".join(bad_price) or "none"))
 
-    # ----------------------------------------------------------------- G.2
     res.add("V14", "the frozen criteria file is the one the gate ran under",
             sha256_file(paths["criteria"]) == g["criteria_sha256"],
             g["criteria_sha256"][:16])
@@ -497,7 +398,6 @@ def verify(paths, artefacts, res, scrambler=None):
             == sorted(r["label"] for r in g["options"] if r["survives"]),
             "%d survivors" % len(g["survivors"]))
 
-    # ----------------------------------------------------------------- E.2
     fmin, fmax = None, None
     for name in ("dualarm_par_ss_out.txt", "dualarm_par_out.txt",
                  "dualarm_par_ff_out.txt"):
@@ -538,15 +438,7 @@ def verify(paths, artefacts, res, scrambler=None):
     return res
 
 
-# ------------------------------------------------------------------ control
-
 def scramble(text, seed=SEED):
-    """Permute component positions within each row.
-
-    Every cell keeps its row and every row keeps its set of x positions, so
-    the file still parses and the site count is untouched. What breaks is
-    which master sits where, and that is what every area number rests on.
-    """
     rng = random.Random(seed)
     body = text.split("COMPONENTS", 1)[1].split("END COMPONENTS", 1)[0]
     lines = [l for l in body.split("\n") if l.strip().startswith("-")]
@@ -563,9 +455,6 @@ def scramble(text, seed=SEED):
         shuffled = list(xs)
         rng.shuffle(shuffled)
         if shuffled == xs:
-            # A shuffle is allowed to return what it was given, and on a row
-            # of two that is half the time. Rotate instead, so the control is
-            # guaranteed to have moved something.
             shuffled = shuffled[1:] + shuffled[:1]
         for (i, _old), new in zip(items, shuffled):
             out[i] = re.sub(r"\(\s*-?\d+\s+(-?\d+)\s*\)",
@@ -578,11 +467,7 @@ def scramble(text, seed=SEED):
     return text.replace(body, new_body, 1)
 
 
-# ----------------------------------------------------------------- selftest
-
 def selftest():
-    """The verifier's own arithmetic, on inputs small enough to check by
-    hand, plus the scrambler doing what it claims."""
     ok = True
     print("verify_phaseE selftest")
 
@@ -664,8 +549,6 @@ def selftest():
                       else "SELFTEST FAILED"))
     return 0 if ok else 1
 
-
-# --------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

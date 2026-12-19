@@ -1,49 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Rebuild the hardened Arm B macro from its own SPEF network, not lumped caps.
-
-Item 7 did this for Arm A and moved the dispersion from 5.55 to 5.84 percent,
-with every ring running 0.66 to 1.34 percent slower once the real network
-replaced a single grounded capacitor per net. The Arm B macro never got the same
-treatment, so the absolute Arm B frequency this project quotes is still a
-lumped number while Arm A's is not. `SIGNOFF.md` and item 8 both record that as
-owed. This pays it.
-
-It cannot change the per-instance comparison. All sixteen Arm B copies share one
-GDS and therefore one internal extraction, so whatever this shifts, it shifts
-all sixteen by the same amount. What it changes is the single number, and
-whether that number can be set beside an Arm A number derived a different
-way.
-
-Two decks, differing only in the parasitic model:
-
-    ro_macro_lumped.spice   each net's total *D_NET capacitance on one node
-    ro_macro_rc.spice       per-node grounded caps, the extracted resistors, and
-                            real coupling capacitors wherever both ends move
-
-The coupling bookkeeping is the part that has bitten this project before. IEEE
-1481 records a coupling capacitor under both of the nets it joins, with the same
-value in each place, so a pass over all 35 macro nets meets every internal
-coupling twice. `gen_rc_decks.py` learned that the hard way in July, after
-building each of them twice and inflating every Arm A ring by five to fourteen
-percent of its load. This script does not reimplement that logic. It imports
-`parse_spef` from `gen_rc_decks.py` and applies the same drop-the-second-sighting
-rule, and it refuses to run if a repeated pair ever carries two different values.
-
-The macro is a closed block, which makes one check available here that Arm A
-never had. Arm A's rings sit in open fabric and couple to 4 to 72 nets outside
-the oscillator, all of which have to be grounded. Inside the macro almost
-everything a net couples to is another macro net, so the count of couplings that
-have to be grounded for want of a partner should be small. `--report` prints it.
-
-Usage:
-    python3 gen_macro_rc_deck.py --output-dir /tmp/macrorc
-    python3 gen_macro_rc_deck.py --report
-    python3 gen_macro_rc_deck.py --selftest
-    python3 ../run_ngspice.py /tmp/macrorc/ro_macro_rc.spice \\
-        --log /tmp/macrorc/ro_macro_rc_out.txt
-"""
+"""The hardened Arm B macro rebuilt from its own SPEF network."""
 
 from __future__ import annotations
 
@@ -62,7 +20,7 @@ DEFAULT_SPEF = os.path.join(PROJ, "macro", "romacro_final", "spef", "nom",
                             "ro_macro_hard.nom.spef")
 
 NINV, TAP = 30, 15
-EXPECT_NETS = 35            # en, out, net1, net2, u_ro.n[0..30]
+EXPECT_NETS = 35
 
 CORNERS = {
     "tt": dict(section="tt", temp=27,  supply=1.80),
@@ -70,10 +28,6 @@ CORNERS = {
     "ff": dict(section="ff", temp=-40, supply=1.95),
 }
 
-# The macro's cells, in the order the signal passes through them. Pin orders are
-# the PDK's own subckt order, the same ones gen_macro_deck.py verified against
-# the magic extraction: nand2_1 A B VGND VNB VPB VPWR Y, and
-# inv_1 / buf_1 / clkdlybuf4s25_1 A VGND VNB VPB VPWR Y|X.
 INSTANCE_NODE = {
     "input1":      {"A": "dly1_A", "X": "dly1_X"},
     "u_ro.u_nand": {"A": "nand_A", "B": "nand_B", "Y": "nand_Y"},
@@ -81,14 +35,8 @@ INSTANCE_NODE = {
     "output2":     {"A": "dly2_A", "X": "dly2_X"},
 }
 
-# The macro's two boundary pins. A SPEF writes a port node as the bare port
-# name, with no instance number and no colon, and both of them carry real
-# capacitance and a real series resistance to the cell they reach. Missing these
-# two cost 1.54 fF of the 15.33 fF in this extraction, and the only reason I
-# caught it is that the capacitance books refused to close.
 PORT_NODE = {"en": "EN", "out": "out"}
 
-# Nets of the macro, and the node each one collapses to in the lumped deck.
 LUMPED_NODE = dict({"en": "EN", "net1": "net1", "net2": "net2", "out": "out"},
                    **{f"u_ro.n[{k}]": f"n{k}" for k in range(NINV + 1)})
 
@@ -98,13 +46,6 @@ class DeckError(Exception):
 
 
 def node_name(spef_node: str, names: dict[str, str]) -> str | None:
-    """Map a SPEF node to a deck node, or None if it is not in the ring path.
-
-    Returning None is how a coupling partner outside the simulated circuit is
-    detected, and those get grounded exactly as the lumped model grounds
-    everything. Inside a closed macro that should be rare, which is a claim
-    --report checks rather than assumes.
-    """
     num, _, pin = spef_node.lstrip("*").partition(":")
     if not pin and num in PORT_NODE:
         return PORT_NODE[num]
@@ -123,21 +64,13 @@ def node_name(spef_node: str, names: dict[str, str]) -> str | None:
             raise DeckError(f"inverter index {k} outside 1..{NINV}")
         return f"i{k}_{pin}" if pin in ("A", "Y") else None
 
-    # A Steiner point inside one of the macro's own nets: *<netnum>:<index>.
     if full in LUMPED_NODE and pin.isdigit():
         return f"s{num}_{pin}"
 
-    # Fillers, tap cells and physical edge cells have no signal pins.
     return None
 
 
 def ring_cells(lumped: bool) -> list[str]:
-    """The macro rebuilt cell by cell.
-
-    With lumped=True every pin of a net shares one node, which is what
-    gen_macro_deck.py does today. With lumped=False each pin gets its own node
-    so the extracted resistors can sit between them.
-    """
     if lumped:
         return [
             "* --- ro_macro_hard: input delay, nand, 30 inverters, tap buf, output delay ---",
@@ -164,14 +97,6 @@ def ring_cells(lumped: bool) -> list[str]:
 
 
 def model_lines(cn: dict, need_pdk: bool) -> list[str]:
-    """The two lines that point at the PDK, or a marked placeholder.
-
-    Writing a runnable deck needs PDK_ROOT. Accounting for the SPEF and checking
-    the topology do not, and the numbers here have to be re-derivable from a
-    clone with no PDK installed, so --report and --selftest fall back rather
-    than refusing. The placeholder is deliberately not a valid path,
-    so a deck written this way cannot quietly be simulated against nothing.
-    """
     try:
         corner, cellspice = sky130_spice_paths()
     except RuntimeError:
@@ -260,9 +185,6 @@ def build(spef_path: str, cn: dict, lumped: bool, need_pdk: bool = True):
              f"Ven EN 0 PULSE(0 {v:g} 2n 50p 50p 1 2)",
              ""]
 
-    # `out` is the macro's own output pin in both decks, so the measurement is
-    # taken at the same electrical place either way and the two frequencies are
-    # comparable without any correction.
     tail = ["",
             ".save v(out)",
             ".tran 1p 140n",
@@ -278,24 +200,12 @@ def build(spef_path: str, cn: dict, lumped: bool, need_pdk: bool = True):
 
 
 def report(spef_path: str) -> dict:
-    """Account for the SPEF without writing a deck.
-
-    The accounting question is whether the distributed model carries the same
-    total capacitance the lumped one does. It should not carry more. If it does,
-    something is being built twice, which is exactly the failure item 7 hit.
-    """
     _, dstats = build(spef_path, CORNERS["tt"], lumped=False, need_pdk=False)
     _, lstats = build(spef_path, CORNERS["tt"], lumped=True, need_pdk=False)
     names, nets = parse_spef(spef_path)
     by_name = {v: k for k, v in names.items()}
     ring_fF = sum(nets[by_name[f"u_ro.n[{k}]"]]["total"]
                   for k in range(NINV + 1)) * 1e3
-    # The conservation law worth checking is not that the two totals match. They
-    # cannot. IEEE 1481 lists a coupling capacitor under both nets it joins with
-    # the full value in each place, so summing every net's *D_NET total counts
-    # each coupling twice, while the distributed deck builds it once between the
-    # two moving nodes. So the gap between the totals must equal the coupling
-    # total exactly, and any other gap means something is being lost or doubled.
     lumped, dist = lstats["lumped_cap_fF"], dstats["dist_cap_fF"]
     return dict(dstats,
                 lumped_cap_fF=lumped,
@@ -305,58 +215,40 @@ def report(spef_path: str) -> dict:
 
 
 def selftest() -> int:
-    """Offline checks. No ngspice, no simulation, no PDK models needed.
-
-    Every one of these is a way the deck could be wrong while still running and
-    printing a plausible frequency, which is the failure mode that matters.
-    """
     checks: list[tuple[str, bool]] = []
     r = report(DEFAULT_SPEF)
     rc, _ = build(DEFAULT_SPEF, CORNERS["tt"], lumped=False, need_pdk=False)
     lm, _ = build(DEFAULT_SPEF, CORNERS["tt"], lumped=True, need_pdk=False)
 
-    # 1. the coupling dedup fired, which is the bug item 7 recorded
     checks.append((f"second listings of internal couplings dropped: "
                    f"{r['coup_listed_twice']}", r["coup_listed_twice"] > 0))
 
-    # 2. the capacitance books close exactly. Lumped minus distributed has to be
-    #    the coupling total, because the lumped sum counts each coupling twice
-    #    and the distributed deck builds it once. Building every coupling twice,
-    #    which is the bug item 7 hit, drives this residual negative.
     checks.append((f"capacitance books close: lumped {r['lumped_cap_fF']:.4f} "
                    f"minus distributed {r['dist_cap_fF']:.4f} minus coupling "
                    f"{r['coup_cap_fF']:.4f} leaves {r['cap_residual_fF']:.2e} fF",
                    abs(r["cap_residual_fF"]) < 1e-6 * r["lumped_cap_fF"]))
 
-    # every grounded capacitor in the deck must also be accounted
     checks.append((f"grounded {r['grounded_cap_fF']:.4f} plus coupling "
                    f"{r['coup_cap_fF']:.4f} is the distributed total",
                    abs(r["grounded_cap_fF"] + r["coup_cap_fF"]
                        - r["dist_cap_fF"]) < 1e-9))
 
-    # 3. a closed macro should have almost nothing to ground for want of a
-    #    partner, unlike Arm A in open fabric
     checks.append((f"couplings grounded for want of a partner: "
                    f"{r['cgrounded_ext']}", r["cgrounded_ext"] <= 4))
 
-    # 4. both decks instantiate the same 34 cells
     for name, deck in (("rc", rc), ("lumped", lm)):
         n = len([l for l in deck.splitlines() if l.startswith("X")])
         checks.append((f"{name} deck instantiates {n} cells", n == NINV + 4))
 
-    # 5. the rc deck must carry resistors and the lumped deck must not
     checks.append((f"rc deck carries {r['res']} resistors", r["res"] > 0))
     checks.append(("lumped deck carries no resistor",
                    not any(l.startswith("R") for l in lm.splitlines())))
 
-    # 6. the loop must close: n[30] feeds the NAND's B input in both decks
     checks.append(("rc deck closes the loop at the nand B pin",
                    "Xnand nand_A nand_B" in rc and "Xi30 i30_A 0 0 VPWR VPWR i30_Y" in rc))
     checks.append(("lumped deck closes the loop at n30",
                    f"Xnand net1 n{NINV} " in lm))
 
-    # 7. every deck node in the rc deck must be reachable, meaning no node
-    #    appears exactly once. A node appearing once is a dangling element.
     nodes: dict[str, int] = {}
     for line in rc.splitlines():
         if line[:1] in ("R", "C", "X") and not line.startswith("*"):
@@ -368,7 +260,6 @@ def selftest() -> int:
     checks.append((f"no dangling node in the rc deck (found {lonely[:4]})",
                    not lonely))
 
-    # 8. a planted double-count must be caught by the value check
     try:
         bad = parse_spef(DEFAULT_SPEF)
         names, nets = bad
@@ -387,7 +278,6 @@ def selftest() -> int:
         checks.append(("a coupling listed twice with different values is caught",
                        True))
 
-    # 9. the corner sections have to differ, or a corner sweep proves nothing
     ss, _ = build(DEFAULT_SPEF, CORNERS["ss"], lumped=False, need_pdk=False)
     checks.append(("the ss deck carries its own section and temperature",
                    " ss" in ss and ".temp 100" in ss and "SUPPLY=1.6" in ss))
@@ -461,8 +351,6 @@ if __name__ == "__main__":
         print(f"gen_macro_rc_deck: {exc}", file=sys.stderr)
         raise SystemExit(2)
     except RuntimeError as exc:
-        # Almost always PDK_ROOT being unset. Writing a runnable deck needs it;
-        # --report and --selftest do not, so say which of the three you wanted.
         print(f"gen_macro_rc_deck: {exc}\n"
               f"Writing a deck needs the PDK. --report and --selftest do not.",
               file=sys.stderr)

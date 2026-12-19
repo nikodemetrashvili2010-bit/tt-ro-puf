@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""magic's extraction against the SPEF the predictions were made from.
-
-Two comparisons on the layout with no fill:
-  1. ring loads: magic's loop load per ring against the SPEF's
-     (ring_cap_fF of rc_validation_3arm.csv and _armc.csv), as Pearson
-     and Spearman correlations and the offset between them
-  2. ordinary routed nets: magic's total against the SPEF's *D_NET total,
-     for every net magic names after a cell pin that is not a ring net,
-     so the two extractors are compared where neither sees anything new
-
-Usage: python3 crosscheck.py base.spice loads_base.csv RELEASE.def
-           RELEASE.nom.spef rc_validation_3arm.csv rc_validation_armc.csv
-"""
+"""magic's extraction against the SPEF the predictions were made from."""
 import csv
 import re
 import statistics

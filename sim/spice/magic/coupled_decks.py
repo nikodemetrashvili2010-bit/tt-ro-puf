@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The same rings with their own couplings kept as couplings.
-
-The lumped decks ground every capacitor, including the ones between two
-nodes of the same ring, which swing against each other. The archive did
-the same and its full RC decks moved every ring by about one percent and
-no bit. This checks that the magic numbers behave the same way: for the
-named rings, capacitors between two loop nodes of one ring become real
-capacitors between the deck nodes, everything else stays grounded (fill
-floating, as before).
-
-Usage: python3 coupled_decks.py NAME.spice MODE OUTDIR LIB CELLS RING...
-"""
+"""The same rings with their own couplings kept as couplings."""
 import os
 import sys
 from collections import defaultdict

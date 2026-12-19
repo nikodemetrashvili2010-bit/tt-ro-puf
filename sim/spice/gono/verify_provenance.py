@@ -2,13 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
 
-"""Bind the archived numerical bundle to its source snapshot in Git history.
-
-This proves only repository-level identity: the listed source and evidence
-files coexisted in one reachable commit, and the evidence files have not since
-changed. It cannot reconstruct an unrecorded PDK or prove that a particular
-tool invocation produced the files.
-"""
+"""Bind the archived numerical bundle to its source snapshot in git."""
 
 import json
 import subprocess

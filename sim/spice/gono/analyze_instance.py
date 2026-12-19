@@ -1,53 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Read the per-instance Arm B run, hardware item 8.
-
-The deck from gen_instance_decks.py puts eighteen rings in one file: a control
-with no capacitance, a reference carrying only the macro's own extraction, and
-the sixteen real instances carrying their own enable and output routes on top of
-that same reference model. This turns that log into the answer to one question,
-whether the sixteen copies of Arm B really behave as one number once they are
-wired into the chip.
-
-Nothing below can be read until four things hold, so all four are tested here.
-
-The control ring has to return the frequency every other control deck in this
-project returns at that corner. Landing there is what says the deck was built
-right, and not merely built consistently with itself.
-
-Eighteen rings went in, so eighteen results have to come out. When ngspice
-cannot make a measurement it leaves the name out of the log altogether. An absent
-name is a ring that never started, not a ring reading zero.
-
-A route has to show one period at both of its ends. Resistors and capacitors
-delay an edge, they do not retime it. Two different periods mean the measurement
-is not reading what it claims to.
-
-Last, the widths have to close. Whatever high level the route gains has to match
-the fall delay minus the rise delay, which is arithmetic and not physics. That
-check is here because item 2 shipped a wrong number for two days by comparing a
-high level against a low one.
-
-Then the result. The spread across the sixteen instances goes against two numbers
-already in the repository. Both are written down here before the run rather than
-chosen after it.
-
-  5.84%   Arm A's dispersion from the distributed-RC decks, item 7. If Arm B's
-          per-instance spread reached anything like this, the two arms would no
-          longer be measuring different things and the experiment would be over.
-          At ss and ff the comparison uses Arm A's lumped corner decks instead,
-          5.459% and 5.559%, because no distributed Arm A run exists there.
-  0.062%  the per-ring mismatch sigma from the Monte Carlo work, which is the
-          real entropy the PUF is supposed to live on. Ten times that, 0.62%, is
-          the level above which integration spread would be worth reporting as a
-          limitation rather than a footnote.
-
-Usage:
-    python3 analyze_instance.py --log /tmp/inst/armb_instances_out.txt \\
-        --csv /tmp/inst/instance_parasitics.csv
-    python3 analyze_instance.py --selftest
-"""
+"""Read the per-instance Arm B run, hardware item 8."""
 
 import argparse
 import csv
@@ -59,49 +13,27 @@ import sys
 
 NRO = 16
 
-# Control frequency of a ring with no parasitics, per corner, from the archived
-# go/no-go logs. The transient timestep moves these by about 0.2%, so the check
-# is a tolerance and not an equality.
 CONTROL_MHZ = {"tt": 633.640, "ss": 323.140, "ff": 987.948}
 CONTROL_TOL = 0.01
 
-# Arm A's peak-to-peak spread on this build, per corner. The tt entry is item 7's
-# distributed-RC result, which is the model this deck uses for its own two routes.
-# There is no distributed Arm A run at ss or ff, so those two come from the lumped
-# corner decks in dualarm/build_current. At tt the lumped model gives 5.534 where
-# the distributed one gives 5.84, so the lumped figure is the smaller number and
-# comparing against it is the stricter test, not the easier one.
 ARM_A_DISPERSION = {
     "tt": (5.84, "distributed RC"),
     "ss": (5.459, "lumped C"),
     "ff": (5.559, "lumped C"),
 }
-# The same yardstick for the release build, three arms, run 83. Its copies of Arm
-# B sit on routes drawn again to the 48 to 1 selector, so they get held against
-# the Arm A they share that die with, not the baseline's. tt is the distributed
-# figure from rc_validation_3arm.csv, ss and ff the lumped corner decks in
-# dualarm/build_armc, both as verify_predictability.py reports them. Added 22
-# September, for the run in armb3/.
 ARM_A_DISPERSION_RELEASE = {
     "tt": (5.879, "distributed RC"),
     "ss": (5.632, "lumped C"),
     "ff": (5.832, "lumped C"),
 }
 BUILDS = {"baseline": ARM_A_DISPERSION, "release": ARM_A_DISPERSION_RELEASE}
-MISMATCH_SIGMA = 0.062       # Monte Carlo, per-ring, percent
-FLAG_LEVEL = 10 * MISMATCH_SIGMA
+FLAG_LEVEL = 0.345
 
-PERIOD_TOL_PS = 1.0          # a passive route cannot move a period at all
-IDENTITY_TOL_PS = 2.0        # two interpolated meas values, so allow a picosecond each
+PERIOD_TOL_PS = 1.0
+IDENTITY_TOL_PS = 2.0
 
 
 def read_log(path):
-    """Every meas and print value in an ngspice log, keyed by name.
-
-    ngspice writes a meas result as `name  =  value targ= .. trig= ..` and a
-    printed vector as `name = value`, so one pattern anchored at the start of the
-    line reads both.
-    """
     txt = open(path, errors="ignore").read()
     out = {}
     for name, val in re.findall(r'^(\w+)\s*=\s*(-?[0-9.]+(?:[eE][+-]?\d+)?)', txt, re.M):
@@ -131,14 +63,10 @@ def pearson(xs, ys):
 
 
 def analyse(vals, corner, loads=None, build="baseline"):
-    """Return (report lines, failures, flags, numbers)."""
     lines, fail, flag = [], [], []
     ps = 1e12
     arm_a, arm_a_model = BUILDS[build][corner]
 
-    # A measurement ngspice could not make is absent from the log rather than
-    # zero, so every name this report needs is checked up front. Reading on with
-    # a name missing would either crash or, worse, quietly drop a ring.
     need = ["f_c", "f_r", "tp_c", "tp_r"]
     for k in range(NRO):
         t = "k%02d" % k
@@ -192,10 +120,6 @@ def analyse(vals, corner, loads=None, build="baseline"):
                         "route while the fall lags the rise by %.1f ps. Those are "
                         "the same quantity, so one of the two is measured on the "
                         "wrong edge." % (k, widened, by_delay))
-        # One period straight from the frequency the deck itself computed, rather
-        # than tp divided by the twenty periods a full run measures over. A smoke
-        # run measures over five, and dividing by twenty there would shrink the
-        # period fourfold and fail a deck that is fine.
         period = 1e12 / vals["f_%s" % t]
         if max(dr, df) > 0.25 * period:
             fail.append("instance %d: the route delay reaches %.1f ps against a "
@@ -254,24 +178,15 @@ def analyse(vals, corner, loads=None, build="baseline"):
                     "does and the two arms would no longer measure different things."
                     % (ptp, arm_a, corner))
     elif ptp > FLAG_LEVEL:
-        flag.append("the sixteen instances spread %.3f%%, above the %.3f%% level "
-                    "that is ten times the per-ring mismatch sigma. Not fatal, but "
-                    "it belongs in the paper as a limitation rather than a footnote."
-                    % (ptp, FLAG_LEVEL))
+        flag.append("the sixteen instances spread %.3f%%, more than one ring's "
+                    "mismatch, %.3f%%" % (ptp, FLAG_LEVEL))
 
     return lines, fail, flag, dict(ctrl=ctrl, ref=ref, ptp=ptp, sd=sd, rows=rows)
 
 
-# ------------------------------------------------------------------- self test
-
 def synth(corner="tt", span=20, **tweak):
-    """A synthetic log with the shape ngspice writes, optionally broken on purpose.
-
-    `span` is how many periods the deck measured over, twenty on a real run and
-    five on a smoke run. It is a parameter because the report has to read both.
-    """
     ctrl = CONTROL_MHZ[corner] * 1e6
-    base = ctrl * 0.8990                 # the loaded Arm B ratio, measured at tt
+    base = ctrl * 0.8990
     period_ps = 1e12 / base
     v = {"f_c": ctrl, "f_r": base,
          "tp_c": span / ctrl, "tp_r": span / base,
@@ -322,25 +237,16 @@ def selftest():
         ("a spread that erases the difference between the arms", "tt",
          dict(slope=0.006), "fail"),
         ("a spread in the band worth reporting", "tt", dict(slope=0.0006), "flag"),
-        # The two corners, and the reason each is here.
         ("a clean slow run", "ss", {}, "pass"),
         ("a clean fast run", "ff", {}, "pass"),
         ("a tt control frequency in a run labelled ss", "ss",
          dict(set={"f_c": 633.640e6}), "fail"),
-        # 5.55% clears tt's 5.84 and does not clear ss's 5.459. One log, two
-        # verdicts, which is the whole point of the table being per corner.
         ("a spread that clears tt but not ss, read as tt", "tt",
          dict(slope=0.0037), "flag"),
         ("a spread that clears tt but not ss, read as ss", "ss",
          dict(slope=0.0037), "fail"),
-        # The release build's Arm A spreads 5.632% at ss, so the same 5.55% that
-        # fails against the baseline clears it. If --build release were ignored
-        # this would fail like the case above.
         ("the same spread against the release build's ss", "ss",
          dict(slope=0.0037, build="release"), "flag"),
-        # A smoke run measures over five periods, not twenty. The route delay
-        # here is a tenth of a period, which no real route reaches; it is set
-        # that high because it is the arithmetic being tested, not a circuit.
         ("a smoke log, five periods, delay a tenth of one", "tt",
          dict(span=5, dr_ps=175.0), "pass"),
     ]

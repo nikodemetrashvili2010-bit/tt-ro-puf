@@ -1,0 +1,287 @@
+{
+ "report": "min_ff_n40C_1v95",
+ "paths": 243,
+ "rebuild_worst_err_ns": 3.0000000000585114e-06,
+ "reported_worst_slack_ns": 0.110185,
+ "internal_paths": 219,
+ "by_group": {
+  "clk": 96,
+  "asynchronous": 123
+ },
+ "clock_buffers": 17,
+ "clock_buffers_more_than_one_nominal": 0,
+ "nominal_worst": [
+  [
+   0.3782,
+   "_698_",
+   "_699_",
+   "clk"
+  ],
+  [
+   0.3795,
+   "_685_",
+   "_685_",
+   "clk"
+  ],
+  [
+   0.3867,
+   "_679_",
+   "_679_",
+   "clk"
+  ],
+  [
+   0.3946,
+   "_676_",
+   "_676_",
+   "clk"
+  ],
+  [
+   0.3963,
+   "_681_",
+   "_681_",
+   "clk"
+  ]
+ ],
+ "data_scaled": {
+  "1.0": 0.3782,
+  "0.9345794392523364": 0.3547,
+  "0.78125": 0.2996,
+  "0.5": 0.1803,
+  "0.33": 0.0437,
+  "0.25": -0.0206
+ },
+ "data_scale_at_first_violation": 0.2756,
+ "clock_scaled": {
+  "1.0": 0.3782,
+  "1.5": 0.3782,
+  "2.0": 0.3782,
+  "3.0": 0.3782
+ },
+ "cells_varied": 270,
+ "monte_carlo": {
+  "sigma 0.05 data x1.000 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.3199,
+   "p0.1_ns": 0.3351,
+   "median_ns": 0.3685
+  },
+  "sigma 0.05 data x1.000 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.3384,
+   "p0.1_ns": 0.3536,
+   "median_ns": 0.3871
+  },
+  "sigma 0.05 data x1.000 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.4858,
+   "p0.1_ns": 0.5002,
+   "median_ns": 0.5825
+  },
+  "sigma 0.05 data x1.000 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.2645,
+   "p0.1_ns": 0.2789,
+   "median_ns": 0.3612
+  },
+  "sigma 0.05 data x0.781 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.2544,
+   "p0.1_ns": 0.2652,
+   "median_ns": 0.292
+  },
+  "sigma 0.05 data x0.781 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.273,
+   "p0.1_ns": 0.2837,
+   "median_ns": 0.3107
+  },
+  "sigma 0.05 data x0.781 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.3251,
+   "p0.1_ns": 0.342,
+   "median_ns": 0.4064
+  },
+  "sigma 0.05 data x0.781 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.1038,
+   "p0.1_ns": 0.1207,
+   "median_ns": 0.1851
+  },
+  "sigma 0.10 data x1.000 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.262,
+   "p0.1_ns": 0.2865,
+   "median_ns": 0.3488
+  },
+  "sigma 0.10 data x1.000 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.2814,
+   "p0.1_ns": 0.3056,
+   "median_ns": 0.3676
+  },
+  "sigma 0.10 data x1.000 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.3756,
+   "p0.1_ns": 0.4186,
+   "median_ns": 0.5819
+  },
+  "sigma 0.10 data x1.000 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.1543,
+   "p0.1_ns": 0.1973,
+   "median_ns": 0.3606
+  },
+  "sigma 0.10 data x0.781 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.1919,
+   "p0.1_ns": 0.2254,
+   "median_ns": 0.2761
+  },
+  "sigma 0.10 data x0.781 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.2108,
+   "p0.1_ns": 0.2437,
+   "median_ns": 0.2949
+  },
+  "sigma 0.10 data x0.781 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.2214,
+   "p0.1_ns": 0.2749,
+   "median_ns": 0.4056
+  },
+  "sigma 0.10 data x0.781 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0001,
+   "p0.1_ns": 0.0535,
+   "median_ns": 0.1842
+  },
+  "sigma 0.20 data x1.000 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0603,
+   "p0.1_ns": 0.1627,
+   "median_ns": 0.2939
+  },
+  "sigma 0.20 data x1.000 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0786,
+   "p0.1_ns": 0.1818,
+   "median_ns": 0.3128
+  },
+  "sigma 0.20 data x1.000 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0833,
+   "p0.1_ns": 0.2491,
+   "median_ns": 0.5728
+  },
+  "sigma 0.20 data x1.000 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 13,
+   "worst_slack_ns": -0.18,
+   "p0.1_ns": 0.0208,
+   "median_ns": 0.3474
+  },
+  "sigma 0.20 data x0.781 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0357,
+   "p0.1_ns": 0.1218,
+   "median_ns": 0.2318
+  },
+  "sigma 0.20 data x0.781 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0544,
+   "p0.1_ns": 0.1405,
+   "median_ns": 0.2508
+  },
+  "sigma 0.20 data x0.781 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 0,
+   "worst_slack_ns": 0.0272,
+   "p0.1_ns": 0.1311,
+   "median_ns": 0.3968
+  },
+  "sigma 0.20 data x0.781 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 506,
+   "worst_slack_ns": -0.1941,
+   "p0.1_ns": -0.0924,
+   "median_ns": 0.1688
+  },
+  "sigma 0.30 data x1.000 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 7,
+   "worst_slack_ns": -0.0358,
+   "p0.1_ns": 0.0309,
+   "median_ns": 0.2289
+  },
+  "sigma 0.30 data x1.000 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 2,
+   "worst_slack_ns": -0.0171,
+   "p0.1_ns": 0.0499,
+   "median_ns": 0.248
+  },
+  "sigma 0.30 data x1.000 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 4,
+   "worst_slack_ns": -0.097,
+   "p0.1_ns": 0.0432,
+   "median_ns": 0.5469
+  },
+  "sigma 0.30 data x1.000 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 489,
+   "worst_slack_ns": -0.3454,
+   "p0.1_ns": -0.1857,
+   "median_ns": 0.3165
+  },
+  "sigma 0.30 data x0.781 hold lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 10,
+   "worst_slack_ns": -0.0676,
+   "p0.1_ns": 0.0148,
+   "median_ns": 0.1781
+  },
+  "sigma 0.30 data x0.781 hold lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 7,
+   "worst_slack_ns": -0.0478,
+   "p0.1_ns": 0.0338,
+   "median_ns": 0.1972
+  },
+  "sigma 0.30 data x0.781 release lib x1": {
+   "dies": 20000,
+   "dies_with_a_violation": 27,
+   "worst_slack_ns": -0.0584,
+   "p0.1_ns": -0.0102,
+   "median_ns": 0.3716
+  },
+  "sigma 0.30 data x0.781 release lib x2": {
+   "dies": 20000,
+   "dies_with_a_violation": 2693,
+   "worst_slack_ns": -0.3153,
+   "p0.1_ns": -0.2455,
+   "median_ns": 0.1385
+  }
+ }
+}

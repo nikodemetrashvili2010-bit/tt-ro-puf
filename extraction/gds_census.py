@@ -1,30 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Read the shuttle's published GDS and check it is the die the other files describe.
-
-A.2 was written as an OAS-to-GDS conversion step, with cell counts, bounding box
-and top cell surviving the conversion as its acceptance condition. Tiny Tapeout
-publishes GDS directly, so there is no conversion and nothing to survive one. The
-check the conversion check was standing in for is still worth running: the GDS,
-the LEF, the gate-level netlist and the flow's own metrics are four files written
-by four stages of one flow, and an attack that reads three of them is entitled to
-know they describe the same die.
-
-So this reads the GDS itself (records, transforms, placements and the instance
-names the flow left in the property records) and reconciles it against the other
-three, one instance at a time. Everything is stdlib; there is no layout library
-in the loop that could paper over a disagreement.
-
-Nothing here measures a ring or predicts a response.
-
-    python3 gds_census.py PROJECT [PROJECT ...]     # census and cross-checks
-    python3 gds_census.py --json OUT PROJECT ...    # the same, machine readable
-    python3 gds_census.py --selftest                # planted faults, no inputs
-
-PROJECT is a shuttle project directory holding <name>.gds, <name>.lef, <name>.v
-and stats/metrics.csv, where <name> is the directory's own name.
-"""
+"""Read the shuttle's published GDS and check it is the die the other files describe."""
 
 import argparse
 import collections
@@ -51,18 +28,11 @@ BOX, BOXTYPE = 0x2D, 0x2E
 ELEMENTS = (BOUNDARY, PATH, SREF, AREF, TEXT, BOX)
 GEOMETRY = (BOUNDARY, PATH, BOX)
 
-# The flow writes the placer's instance name into property 61 of every
-# placement. That is the hook the whole netlist comparison below hangs on.
 PROP_INSTANCE_NAME = 61
 
-# sky130 layer purposes used here. 235 is prBoundary, which the top cell carries
-# as the die outline; 236 is the standard cell outline, which the physical
-# filler cells do not carry at all.
 DIE_OUTLINE_LAYER = 235
 CELL_OUTLINE_LAYER = 236
 
-# How the flow's own metrics split the placed cells. The classification is on
-# the master name because that is all the GDS gives.
 PHYSICAL_KINDS = (
     ("fill", "__fill"),
     ("decap", "__decap"),
@@ -70,17 +40,11 @@ PHYSICAL_KINDS = (
     ("diode", "__diode"),
 )
 
-# The netlist parse is deliberately not shared with ring_census.py. If the two
-# ever disagree about how many cells a netlist holds, that is a finding.
 NETLIST_CELL_RE = re.compile(r"(sky130_\w+)\s+(\\?\S+)\s*\(", re.S)
 LEF_MACRO_RE = re.compile(r"\bMACRO\s+(\S+)(.*?)\bEND\s+\1\b", re.S)
 LEF_SIZE_RE = re.compile(r"\bSIZE\s+([\d.]+)\s+BY\s+([\d.]+)\s*;")
 
 MM2_TOLERANCE = 1e-9  # mm^2, against the flow's own printed die area
-
-
-# --------------------------------------------------------------------------
-# GDSII
 
 
 def decode_real8(raw):
@@ -278,10 +242,6 @@ def find_top(structures):
     return [n for n in structures if n not in referenced]
 
 
-# --------------------------------------------------------------------------
-# the other three files
-
-
 def read_lef_size(path, macro):
     """MACRO ... SIZE w BY h, in microns, for one named macro."""
     with open(path, errors="replace") as fh:
@@ -319,13 +279,6 @@ def read_metrics(path, design):
 
 
 def normalise(name):
-    """Strip escaping so a Verilog identifier and a GDS name can be compared.
-
-    The netlist writes an escaped identifier as \\genblk1[0].u.inv and the GDS
-    writes the same instance as genblk1\\[0\\].u.inv. Removing every backslash
-    reconciles them, and the injectivity check below is what stops that from
-    quietly merging two different instances into one.
-    """
     return name.replace("\\", "")
 
 
@@ -335,10 +288,6 @@ def sha256_file(path):
         for block in iter(lambda: fh.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
-
-
-# --------------------------------------------------------------------------
-# the checks
 
 
 class Report(object):
@@ -480,9 +429,6 @@ def census_project(directory, ring_census=None):
                  all(any(m in name for _, m in PHYSICAL_KINDS) for name in no_outline),
                  ", ".join(sorted(no_outline)))
 
-    # A standard cell row uses four orientations: upright and 180-rotated, each
-    # with or without a reflection about x. A 90 degree placement would mean the
-    # rows are not rows, and A.3 onward assumes they are.
     counted = collections.Counter((p.mirror, p.angle, p.mag) for p in placements)
     data["transforms"] = [{"mirror": m, "angle": a, "mag": g, "count": n}
                           for (m, a, g), n in sorted(counted.items())]
@@ -496,8 +442,6 @@ def census_project(directory, ring_census=None):
                  len(named) == len(placements),
                  "%d of %d" % (len(named), len(placements)))
 
-    # Not a pass/fail, a count. The names the flow left behind are the author's
-    # RTL paths, so the GDS publishes the hierarchy the same way the SPEF does.
     hierarchical = sorted(normalise(p.inst) for p in named
                           if "." in normalise(p.inst))
     data["hierarchical_names"] = len(hierarchical)
@@ -566,10 +510,6 @@ def census_project(directory, ring_census=None):
     return report, data
 
 
-# --------------------------------------------------------------------------
-# output
-
-
 def print_report(report, data):
     print("%s" % report.title)
     if "die_um" in data:
@@ -619,14 +559,6 @@ def run(directories, json_out=None):
             fh.write("\n")
         print("wrote %s" % json_out)
     return 1 if failed else 0
-
-
-# --------------------------------------------------------------------------
-# selftest
-#
-# Every fixture below is built in memory, so this runs with no network and
-# without the 13 MB of downloaded inputs. Each planted fault is one edit to one
-# of the four files, and the check it is supposed to trip is named.
 
 
 def rec(rtype, dtype, payload=b""):
@@ -686,8 +618,6 @@ def fixture_gds(design="tt_um_selftest", placements=None, die=(DIE_W, DIE_H),
         placements = default_placements()
     lib = rec_i2(HEADER, 600) + rec_i2(BGNLIB, *([0] * 12))
     lib += rec_str(LIBNAME, design) + rec_real(UNITS, 1e-3, db_unit)
-    # cell_a carries an overhanging well layer on purpose: real cells do, and a
-    # containment check written against all layers would fail on a good file.
     lib += structure(CELL_A, box_element(CELL_OUTLINE_LAYER, 0, 0, CELL_W, CELL_H)
                      + box_element(64, -190, -190, CELL_W + 190, CELL_H + 190))
     lib += structure(CELL_B, box_element(CELL_OUTLINE_LAYER, 0, 0, CELL_W, CELL_H))
@@ -763,8 +693,6 @@ def selftest():
         print("  %-62s %s" % (name, "pass" if condition else "FAIL"))
         ok = ok and condition
 
-    # the real encoder and the real decoder have to agree, or every number
-    # this script reads out of a UNITS record is wrong in the same direction
     for value in (1e-3, 1e-9, 0.5, 1.0, 1e-6, 123.456):
         note("real8 round trip %g" % value,
              abs(decode_real8(encode_real8(value)) - value) <= abs(value) * 1e-15)
@@ -810,9 +738,6 @@ def selftest():
            "top carries one die outline on layer 235",
            gds=fixture_gds(top_outline=False))
 
-    # --- the placements
-    # drop a cell whose master is still placed elsewhere, so the fixture keeps
-    # exactly one top structure and the planted fault is the only difference
     dropped = default_placements()
     del dropped[2]
     plants("an instance missing from the GDS is caught",
@@ -843,8 +768,6 @@ def selftest():
            "every placement carries an instance name",
            gds=fixture_gds(placements=unnamed))
 
-    # two names that are different in the GDS but equal once unescaped. this is
-    # the failure mode the normalisation itself could introduce.
     colliding = default_placements()
     colliding[0] = (colliding[0][0], colliding[0][1], colliding[0][2],
                     "u_row0_1", colliding[0][4])
@@ -887,8 +810,6 @@ def selftest():
     plants("a netlist instance name used twice is caught",
            "netlist instance names are unique", netlist=duplicate)
 
-    # a mirrored cell has to land where a mirrored cell lands, or the overhang
-    # check above would be passing for the wrong reason
     place = Placement(CELL_A, (1000, 2720), True, 0.0, 1.0, None)
     got = transform_box((0, 0, CELL_W, CELL_H), place)
     note("a mirrored placement reflects about its own origin",

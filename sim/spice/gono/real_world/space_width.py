@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-# Independent width and spacing check on the release GDS, KLayout Python API.
-# Not a signoff deck: minimum width and same-layer spacing only, the two rules
-# that decide whether two wires can touch. Values from the sky130 tech LEF
-# (efabless/skywater-pdk-libs-sky130_fd_sc_hd 5a42fd0, tech/*_nom.tlef).
-# Needs `pip install klayout`, so it is not in the evidence gate, which runs
-# on the standard library. The flow's own Magic and KLayout DRC are, through
-# real_world.py reading metrics.json. Run from the repository root:
-#   python3 sim/spice/gono/real_world/space_width.py \
-#       dualarm/build_armc/tt_um_nikodemetrashvili20_ro_puf.gds
-# The smallest drawn gap is recomputed from the edge geometry, because the
-# edge pairs KLayout returns for corner-to-corner cases can be zero-length
-# and their distance() then reads 0 for two corners 0.25 um apart.
+"""Width and spacing check on the release GDS with the KLayout API.
+
+Needs pip install klayout, so its not in the gate. From the repo root:
+python3 sim/spice/gono/real_world/space_width.py \\
+    dualarm/build_armc/tt_um_nikodemetrashvili20_ro_puf.gds"""
 import math, sys, klayout.db as db
 
 
@@ -40,7 +33,7 @@ gds = sys.argv[1]
 ly = db.Layout()
 ly.read(gds)
 top = ly.top_cell()
-LAYERS = {  # name: (gds layer, datatype, min width, min space)
+LAYERS = {
     "li1": (67, 20, 0.17, 0.17),
     "met1": (68, 20, 0.14, 0.14),
     "met2": (69, 20, 0.14, 0.14),

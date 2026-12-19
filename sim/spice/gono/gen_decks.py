@@ -1,33 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""
-SILICON go/no-go : generate ngspice decks from the ROUTED design.
-
-Two combined nominal-cell decks, each with all 32 ring-oscillator logical
-topologies (enable NAND -> 30 inverters -> feedback, output buffer at n[15]):
-
-  ro_all_ctrl.spice : NO parasitics.  All 32 ROs are topologically identical, so
-                      they MUST read the same frequency -> control / self-test.
-  ro_all_par.spice  : OpenROAD *D_NET total capacitance lumped to ground on
-                      every ring node (nom corner). The resulting spread is a
-                      nominal lumped-C prediction of layout-induced bias.
-
-Startup: each RO uses the chip's enable topology -- the shared enable EN is
-held low (ring forced to a defined rest state), then pulsed high at t=2 ns. This
-injects an edge and favors the intended oscillation mode. (A naive
-"tie enable high + .ic kick" start lets uneven loading excite spurious higher-
-order modes that read as impossibly high frequencies, so we avoid it.)
-
-Model: only ONE oscillator runs at a time on the chip, so an RO's neighbours are
-expected to be static during its measurement. Each net's SPEF *D_NET total is
-used as a lumped capacitor to ground. The distributed RC network, explicit
-coupling topology, and series wire resistance are not simulated. Transistors
-are nominal, so within this approximation the only RO-to-RO difference is the
-extracted capacitance. This is a pre-silicon prediction, not a silicon result.
-
-Outputs (next to this script): ro_all_ctrl.spice, ro_all_par.spice,
-ro_positions.csv
-"""
+"""Go/no-go decks for the 32 ring build, control and with parasitics."""
 import re, os, csv, io, sys
 
 HERE  = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +27,7 @@ def parse_spef(path):
                 p = line.split()
                 nm = num2name.get(p[1].lstrip("*"))
                 if nm:
-                    name2cap[nm] = float(p[2])               # picofarads
+                    name2cap[nm] = float(p[2])
     return name2cap
 
 def parse_def(path):
@@ -87,7 +60,6 @@ def cap_f(pf):
 def emit_ro(i, caps):
     p = f"x{i}_"
     L = [f"* --- RO {i} ---",
-         # nand2_1 pin order A B VGND VNB VPB VPWR Y ; A=EN(shared), B=n30, Y=n0
          f"X{i}_nand EN {p}n30 0 0 VPWR VPWR {p}n0 sky130_fd_sc_hd__nand2_1"]
     for k in range(1, NINV + 1):
         L.append(f"X{i}_inv{k} {p}n{k-1} 0 0 VPWR VPWR {p}n{k} sky130_fd_sc_hd__inv_1")
@@ -144,8 +116,6 @@ def main():
             + ", ".join(map(str, missing_centroids))
         )
 
-    # Resolve PDK paths and build every output in memory before replacing any
-    # tracked artifact. A setup error therefore cannot truncate old evidence.
     ctrl_text = build_deck("CONTROL (no parasitics)", None)
     par_text = build_deck("PARASITIC (nom SPEF)", caps)
     positions = io.StringIO(newline="")

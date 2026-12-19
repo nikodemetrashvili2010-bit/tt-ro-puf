@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
+"""Re-check the 32 ring go/no-go from the raw logs and SPEF, no imports."""
 
-# Independent re-verification of the go/no-go result. Recomputes everything from
-# the raw ngspice logs + SPEF with fresh code (does NOT import analyze.py), and
-# cross-checks against gono_results.csv. Prints PASS/FAIL on each check.
 import argparse, re, os, csv, math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,28 +44,23 @@ ctrl = read_fN(args.ctrl)
 chk("par2.txt has 32 freqs", len(par) == 32, f"got {len(par)}")
 chk("ctrl2.txt has 32 freqs", len(ctrl) == 32, f"got {len(ctrl)}")
 
-# control must be identical across all 32
 cvals = list(ctrl.values())
 chk("control all identical (spread < 1 kHz)", (max(cvals)-min(cvals)) < 1e3,
     f"min={min(cvals):.3e} max={max(cvals):.3e}")
 
-# parasitic all physical: every RO <= control (caps only slow)
 fctrl = cvals[0]
 chk("every parasitic freq <= control", all(v <= fctrl+1e3 for v in par.values()),
     f"max_par={max(par.values()):.3e} ctrl={fctrl:.3e}")
 
-# load csv
 rows = {}
 with open(args.csv) as f:
     for r in csv.DictReader(f):
         rows[int(r["ro"])] = (float(r["x_um"]), float(r["y_um"]),
                               float(r["ring_cap_fF"]), float(r["freq_MHz"]))
 
-# cross-check csv freq vs par2.txt
 md = max(abs(par[i]/1e6 - rows[i][2 + 1]) for i in range(32))
 chk("csv freq_MHz matches par2.txt", md < 0.01, f"max diff {md:.4g} MHz")
 
-# independent SPEF re-parse -> per-RO ring cap (fF), compare to csv
 num2name, name2cap = {}, {}
 for line in open(args.spef):
     m = re.match(r'^\*(\d+)\s+(\S+)\s*$', line)
@@ -82,7 +75,6 @@ def ring_fF(i):
 capdiff = max(abs(ring_fF(i) - rows[i][2]) for i in range(32))
 chk("SPEF re-parse matches csv ring cap", capdiff < 0.01, f"max diff {capdiff:.4g} fF")
 
-# recompute stats independently
 f   = [par[i]/1e6 for i in range(32)]
 cap = [rows[i][2] for i in range(32)]
 x   = [rows[i][0] for i in range(32)]

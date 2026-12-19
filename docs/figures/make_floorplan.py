@@ -1,30 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The release build's die, drawn from its GDS, with the three arms marked.
-
-The layout is dualarm/build_armc's GDS, flattened and drawn layer by layer
-(diffusion, poly, local interconnect, metal 1 to 4) the way a layout viewer
-shows it. The outlines on top come from the same build's DEF: the sixteen
-Arm B macros, the box that holds Arm A's sixteen rings, and each of Arm C's
-sixteen rings.
-
-Until 24 September this script drew every placed cell as its own rectangle
-instead: 712 logic cells and Arm A's 512, each a few pixels across at the
-width the README shows, scattered between the filler it left out, and the
-met4 stripes, which only showed as stubs between the macro rows. It read as
-a broken image. It draws the layout now, and the cell rectangles are only
-used to find the outlines. The first layout version, the same evening,
-outlined Arm C as six merged blocks under a label that said sixteen rings,
-and gave every outline a dark edge that read as a double line. Both went.
-
-A cell's width is the distance to the next cell origin in its row, which is
-exact here because the final DEF is filled edge to edge; the last cell in a
-row runs to the row's end.
-
-Run: python3 make_floorplan.py  (writes floorplan_3arm.png beside itself)
-Needs gdstk as well as matplotlib, see requirements-analysis.txt.
-"""
+"""The release build's die, drawn from its GDS, with the three arms marked."""
 
 import os
 import re

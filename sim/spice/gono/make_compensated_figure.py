@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-# Figure for Section 7.2: what compensating the layout term does, and what it
-# does not do. Every number is imported from compensated_bits.py rather than
-# copied, so the figure cannot drift away from the reported totals.
+"""Figure for Section 7.2, what compensating the layout term does."""
 import math
 import os
 import sys
@@ -49,7 +47,6 @@ fig.subplots_adjust(top=0.80, bottom=0.15, left=0.075, right=0.975, wspace=0.26)
 xs = list(range(len(labels)))
 w = 0.38
 
-# ---- (a) entropy: compensation gives a lot of it back ---------------------
 axL.bar([x - w / 2 for x in xs], [r[2] for r in un], width=w, color=A_RED,
         edgecolor="white", linewidth=0.8, label="as built")
 axL.bar([x + w / 2 for x in xs], [r[2] for r in co], width=w, color=BLUE,
@@ -67,12 +64,9 @@ axL.grid(axis="x", visible=False)
 axL.legend(loc="upper left", fontsize=10, bbox_to_anchor=(0.0, 0.99))
 axL.text(len(labels) - 0.45, 1.03, "a full bit each", ha="right", va="bottom",
          fontsize=10, color=B_GREEN)
-axL.text(2.85, 0.70, "%.2f of 8  ->  %.2f of 8\nbits left fixed: %d  ->  %d"
-         % (e_un, e_co,
-            sum(1 for r in un if r[2] < 0.01), sum(1 for r in co if r[2] < 0.01)),
-         ha="left", va="center", fontsize=10.5, color=BLUE)
+axL.text(len(labels) - 0.45, 1.125, "%.2f of 8  ->  %.2f of 8" % (e_un, e_co),
+         ha="right", va="bottom", fontsize=10.5, color="#1a1a1a")
 
-# ---- (b) accuracy: the reader subtracts the same numbers ------------------
 axR.bar([x - w / 2 for x in xs], [r[3] * 100 for r in un], width=w, color=A_RED,
         edgecolor="white", linewidth=0.8, label="as built")
 axR.bar([x + w / 2 for x in xs], [r[3] * 100 for r in co], width=w, color=BLUE,
@@ -88,18 +82,14 @@ axR.set_ylabel("bit called correctly from public files  (%)")
 axR.set_title("(b)  what the design database still predicts", loc="left",
               fontsize=11.5, color="#444444", pad=8)
 axR.grid(axis="x", visible=False)
-axR.text(len(labels) - 0.45, 51.5, "guessing", ha="right", va="bottom",
-         fontsize=10, color=GREY)
-axR.text(-0.5, 114.0, "%.2f of 8  ->  %.2f of 8      guessing would get %.2f"
+axR.text(-0.5, 114.0, "%.2f of 8  ->  %.2f of 8, guessing (dashed) is %.2f"
          % (a_un, a_co, len(cb.PAIRS) / 2), ha="left", va="center",
-         fontsize=10.5, color=BLUE)
+         fontsize=10.5, color="#1a1a1a")
 
 fig.text(0.02, 0.955,
-         "Compensation returns the entropy and none of the secrecy",
+         "Taking out the predicted layout term",
          ha="left", va="top", fontsize=14, fontweight="bold", color="#1a1a1a")
-fig.text(0.02, 0.895,
-         "The correction is computed from the published extraction, so a reader "
-         "applies it too.",
+fig.text(0.02, 0.895, "The reader has the same files and applies the same correction.",
          ha="left", va="top", fontsize=11, color="#555555")
 
 out = os.path.join(HERE, "compensated_bits.png")

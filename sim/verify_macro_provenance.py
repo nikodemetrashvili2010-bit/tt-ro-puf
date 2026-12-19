@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Check the licensing and provenance claims, hardware item G.
-
-Two things this repository says about itself are easy to break by accident and
-impossible to notice by reading. The first is that every hand-written source
-file carries a licence line. The second is that `macro/romacro_final` has no
-`commit_id.json` but does still pin its extraction tool, which is written down
-in `PROVENANCE.md` and read out of the build outputs here rather than typed.
-
-There is a third, and it is the one that caught me out. Several files in this
-repository are archived evidence, pinned by git blob hash in
-`sim/spice/gono/evidence_manifest.json`, and `verify_provenance.py` fails if any
-of them changes. I started adding a licence header to the hardened macro netlist
-before noticing it is one of them. So the licence audit below skips exactly the
-pinned files and says so out loud, and the reason is recorded in `LICENSING.md`.
-
-    python3 sim/verify_macro_provenance.py
-"""
+"""Check the licensing and provenance claims, hardware item G."""
 
 import json
 import os
@@ -38,8 +22,6 @@ METRICS = os.path.join(FINAL, "metrics.json")
 MANIFEST = os.path.join(ROOT, "sim", "spice", "gono", "evidence_manifest.json")
 LICENSING = os.path.join(ROOT, "LICENSING.md")
 
-# Build outputs are left exactly as the flow wrote them. Hand-written files are
-# the ones that must carry a licence line.
 GENERATED = ("build_current/", "build_debug/", "control_wokwi/", "first_build/",
              "romacro_final/", "pdnfix4_final/", "gds_build/", "_audit_",
              "__pycache__/", "floorplan_trials/", "_github_review/", "/tt/")
@@ -109,12 +91,6 @@ check("the integrated build does record its own commit",
       os.path.exists(os.path.join(ROOT, "dualarm", "build_current",
                                   "commit_id.json")))
 
-# PROVENANCE.md used to say the integrated build recorded its PDK commit. It
-# does not, and nobody caught it because nothing here opened the file. So open
-# it: assert what is in it, and assert the one thing that is not. The second
-# half is the half that matters. A claim about an absent field is exactly the
-# kind that rots quietly, because the file can gain the field later and the
-# sentence would then be true by accident rather than by check.
 TOP_COMMIT = os.path.join(ROOT, "dualarm", "build_current", "commit_id.json")
 if os.path.exists(TOP_COMMIT):
     top = json.load(open(TOP_COMMIT))
@@ -142,10 +118,6 @@ pinned = set(manifest["evidence_files"])
 pinned |= {p.replace("src/", "dualarm/src/", 1) for p in pinned
            if p.startswith("src/")}
 
-# A pinned file can have a byte-identical copy elsewhere. array/ holds one of
-# the macro netlist. Editing the copy would make the two disagree, which is a
-# quieter kind of wrong than editing the pinned one, so copies are found by
-# content rather than named in a list here.
 frozen = {}
 for rel in sorted(pinned):
     path = os.path.join(ROOT, rel.replace("/", os.sep))
@@ -189,8 +161,6 @@ check("LICENSING.md explains why a pinned file gets no header",
 
 # ------------------------------------------------------ the borrowed PDN file
 
-# In the published tree dualarm/src has been mirrored to src, so ask for the
-# working-folder name and let resolve find whichever exists.
 found = 0
 for rel in ("dualarm/src/pdn_cfg.tcl", "dualarm/pdn_cfg.tcl", "array/pdn_cfg.tcl"):
     path = resolve(rel, required=False)

@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Per-ring loop capacitance from a flat magic extraction.
-
-A ring's loop is its 31 nets, each named by magic after one of the ring's
-own cell pins (A, B or Y of the NAND and inverters, A of the tap buffer).
-A net's load is every capacitor that touches it, to the rails, to other
-nets and to fill, the way a SPEF total counts it; a ring's load is the sum
-over its 31 nets.
-
-Fill squares come out as unlabelled top-level nodes (m1_X_Y# and the
-like). The base layout has none, which the count of fill nodes shows.
-Two readings of fill:
-  grounded  every capacitor to fill counts in full (the most fill can add)
-  floating  a fill square couples Crf to the ring net and Cf in all, and
-            adds Crf * (Cf - Crf) / Cf, the series path through it with
-            everything else on it held still
-
-Usage: python3 ring_loads.py NAME.spice OUT.csv
-"""
+"""Per-ring loop capacitance from a flat magic extraction."""
 import csv
 import re
 import sys
@@ -31,8 +14,6 @@ RING = [
                      r"([ABY])$")),
     ("B", re.compile(r"^u_rob(\d+)/u_ro\.(.+)/([ABY])$")),
 ]
-# magic names an unlabelled node after its layer and lower left corner,
-# a_ (poly), li_ or m1_ to m5_, with n for a minus sign: a_120_n46#
 FILL = re.compile(r"^(a|li|m\d)_n?\d+_n?\d+#$")
 SI = {"f": 1.0, "p": 1e3, "a": 1e-3, "n": 1e6, "u": 1e9}
 

@@ -1,41 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""
-Independent re-derivation of item D, the Arm B per-instance result at corners.
-
-`verify_instance.py` does this job for tt and does it in detail, 37 checks
-against the routed netlist and the SPEF. This script is the corner half. It
-imports nothing from that file, from the analyzer or from the generator, and
-reads the three archived logs directly with its own parser and its own Pearson.
-
-It is deliberately not a copy of the tt verifier with two more tables bolted
-on. Running the numbers after the two corner runs showed why. At ss the spread
-across the sixteen instances is 1.3e-6 of the mean, and the log's own two ways
-of stating a frequency, the `f_` line and twenty periods divided into `tp_`,
-disagree at 1.6e-7. That is eight times of headroom. The spread is real, it is
-above the noise in the log, but its third significant figure depends on which
-definition you read, so this script will not assert that figure. What it
-asserts is what survives: the spread is far under the 0.01 percent written down
-before the runs, far under one count of the on-chip counter, and orders below
-Arm A at the same corner. Those hold at every corner with margin to spare.
-
-The cross-corner checks are the part that could not exist before item D. A
-single corner cannot tell a real effect from solver noise. Three can, and two
-of the checks below are exactly that test.
-
-The release build drew every one of those routes again, to a 48-input selector,
-and on 22 September the sixteen were run again on the new routes, logs in
-`armb3/`. `--build release` reads that folder against the release build's own
-Arm A and its own counter window. One check is the baseline's alone: ff reached
-nominal significance there, and a check that says so has nothing to say about a
-different set of routes, so on the release it prints as a note.
-
-Run:
-    python3 verify_instance_corners.py
-    python3 verify_instance_corners.py --build release --dir armb3
-    python3 verify_instance_corners.py --selftest
-"""
+"""Re-derive the Arm B per-instance result at corners."""
 import argparse
 import math
 import os
@@ -46,11 +12,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 NRO = 16
-EDGES = 20                 # the deck measures from edge 5 to edge 25
-WINDOW, FREF = 1000, 25e6  # the counter window the RTL uses
-# The release RTL counts over a selectable window, and the measurement firmware
-# uses 2048 cycles of a 50 MHz reference, which is 40.96 us against the
-# baseline's 40.
+EDGES = 20
+WINDOW, FREF = 1000, 25e6
 WINDOW_RELEASE, FREF_RELEASE = 2048, 50e6
 
 LOGS = {
@@ -59,19 +22,11 @@ LOGS = {
     "ff": "armb_instances_ff_out.txt",
 }
 
-# The Arm A control every other deck in this project lands on, per corner.
 ARCHIVED_CTRL = {"tt": 633.640, "ss": 323.140, "ff": 987.948}
 
-# Arm A's own peak-to-peak layout spread at each corner. tt is the distributed
-# RC figure from item 7; ss and ff have no distributed Arm A run, so they use
-# the lumped corner decks, which are the smaller numbers and therefore make the
-# comparison stricter rather than easier.
 ARM_A_PP = {"tt": 5.84, "ss": 5.459, "ff": 5.559}
-# The same three for the release build: distributed RC at tt from
-# rc_validation_3arm.csv, lumped at ss and ff from dualarm/build_armc.
 ARM_A_PP_RELEASE = {"tt": 5.879, "ss": 5.632, "ff": 5.832}
 
-# Written down in docs/armb_corner_run_steps.md before either corner was run.
 PREDICTED_CEILING = 0.01
 
 ok = fail = 0
@@ -88,7 +43,6 @@ def check(name, cond, detail=""):
 
 
 def pearson(xs, ys):
-    """Written out rather than imported, so it cannot share a bug with anything."""
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
@@ -98,7 +52,6 @@ def pearson(xs, ys):
 
 
 def read_measurements(path):
-    """Every '<name> = <value>' ngspice prints, keyed by name."""
     out = {}
     pat = re.compile(r"^([a-z][a-z0-9_]*)\s*=\s*([-+0-9.eE]+)")
     for line in open(path, errors="replace"):
@@ -119,18 +72,13 @@ def read_out_caps(path):
 
 
 def reduce_log(m):
-    """Everything the checks below need, derived once from one log."""
     tags = ["c", "r"] + ["k%02d" % k for k in range(NRO)]
     d = {}
     d["tags"] = tags
     d["n_freq"] = len([k for k in m if k.startswith("f_")])
     d["finite"] = all(math.isfinite(v) for v in m.values())
-    # A log with a ring missing must reach its own check below rather than
-    # crash here, so everything derived is taken over what is actually present.
     present = [t for t in tags if ("f_" + t) in m and ("tp_" + t) in m]
     d["missing"] = [t for t in tags if t not in present]
-    # The two ways this log states a frequency. Their disagreement is the
-    # resolution floor every other number here has to be read against.
     d["selfcons"] = max(abs(EDGES / m["tp_" + t] - m["f_" + t]) / m["f_" + t]
                         for t in present)
     d["fc"] = EDGES / m["tp_c"] / 1e6
@@ -143,8 +91,6 @@ def reduce_log(m):
     d["delay"] = [m["dr_k%02d" % k] * 1e12 for k in range(NRO)]
     d["slew"] = ([m["sm_k%02d" % k] * 1e12 for k in range(NRO)]
                  + [m["sr_k%02d" % k] * 1e12 for k in range(NRO)])
-    # Every output route has to hand back the period it was given, or the
-    # frequency comparison downstream is meaningless.
     d["route_kept_period"] = [
         k for k in range(NRO)
         if abs(m["tp_k%02d" % k] - m["tq_k%02d" % k]) / m["tp_k%02d" % k] > 1e-6]
@@ -226,14 +172,6 @@ def run(logdir, csvpath, build="baseline"):
           not (all(x > 0 for x in rf) or all(x < 0 for x in rf)),
           "%+.3f %+.3f %+.3f at ss, tt, ff" % tuple(rf))
 
-    # This started out as three t-tests, one per corner, copied from the tt
-    # verifier. ff failed it: t = 2.40 against a 2.145 critical value, so the
-    # correlation there is nominally significant at 14 degrees of freedom. I
-    # The wandering sign does not settle that on its own. What settles it is
-    # size, not significance. The output route sits outside the oscillator
-    # loop by construction, so the test is how much frequency the correlation
-    # would account for taken at face value, expressed in the only unit the
-    # chip has, one counter count.
     for c in ("ss", "tt", "ff"):
         d = D[c]
         n = NRO
@@ -271,7 +209,6 @@ def run(logdir, csvpath, build="baseline"):
     check("ss came in below its archived control, which is the sign I said "
           "would kill the timestep explanation", shift["ss"] < 0,
           "%+.3f percent" % shift["ss"])
-    # Fit shift = a + b*f^2 on the two outer corners only and keep tt back.
     f = {c: D[c]["fc"] / 1000.0 for c in D}
     b = (shift["ff"] - shift["ss"]) / (f["ff"] ** 2 - f["ss"] ** 2)
     a = shift["ss"] - b * f["ss"] ** 2
@@ -293,7 +230,6 @@ def run(logdir, csvpath, build="baseline"):
 
 
 def selftest():
-    """Plant a fault for each group and confirm exactly the right check fails."""
     import shutil
     import tempfile
     global ok, fail
@@ -341,12 +277,6 @@ def selftest():
                                   flags=re.M))
 
     def make_the_correlation_agree(d, csv):
-        # Give all three corners the same sign, which is what a real load on the
-        # ring would look like. Doing it to one corner only, which is what I
-        # tried first, does not test this check at all: ff is strongly positive,
-        # so flipping ss still leaves the signs mixed and the check still passes,
-        # correctly. A planted fault has to actually produce the thing the check
-        # denies.
         caps = read_out_caps(csv)
         for corner in LOGS:
             p = os.path.join(d, LOGS[corner])
@@ -393,8 +323,6 @@ def selftest():
     if nfail:
         bad += 1
 
-    # The release logs through the release path: clean as they are, and one
-    # planted fault, so the switch is exercised and not only the baseline.
     rel = os.path.join(HERE, "armb3")
     nfail, out = attempt(move_the_control, "release ff control off by five percent",
                          src=rel, build="release")

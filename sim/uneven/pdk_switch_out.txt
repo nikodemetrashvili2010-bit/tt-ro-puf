@@ -1,0 +1,10 @@
+op: 200 inverters in one deck, one run
+  nfet thresholds 200 different values, sd 14.3 mV
+  pfet thresholds 200 different values, sd 16.4 mV
+two: the same ring twice in one deck, MHz
+  569.056  569.993  apart -0.164%
+  568.443  572.192  apart -0.655%
+  569.829  569.305  apart 0.092%
+full: sim/spice/mc/mc_matched.spice, 40 runs
+  mean 568.88 MHz, run to run sd 0.365%
+  570.86 570.52 572.76 571.62 569.96 569.77 569.13 569.65 570.35 569.48 571.07 565.46 568.98 567.00 569.89 568.81 565.98 569.12 566.87 567.72 569.98 565.05 565.80 571.46 565.59 566.19 569.47 566.26 567.10 566.76 570.28 570.89 568.77 571.85 571.21 568.38 571.17 568.56 569.46 566.02

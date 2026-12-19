@@ -1,55 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Acceptance test for the 32-to-1 selection path, hardware item 2.
-
-Reads what gen_mux_sweep.py produced. It asks one question of every oscillator.
-Does the count at the flop equal the count at the ring?
-
-A selector that delays every edge is harmless. A fixed delay cannot change a
-frequency. A selector that swallows an edge on one path and not on another is a
-different matter. That oscillator reads slow, and the difference then belongs to
-the routing rather than to the ring, which is the confound this chip is built to
-measure.
-
-Corrected 2026-08-02, and the correction matters more than the original result.
-
-The first version took the narrowest level at the tap and the narrowest level at
-sel_ro and reported the difference as a shortening. Those are not the same
-level. Rise and fall travel a path at different speeds, and the difference moves
-each trailing edge without moving the leading one, so one polarity grows by
-exactly as much as the other shrinks. On B15 the tap runs 539 ps high and 583 ps
-low while sel_ro runs 721 ps high and 401 ps low, with the period preserved to
-the picosecond. The narrowest level at the tap is therefore a high and the
-narrowest at sel_ro is a low, and comparing them produced a headline of 25.0%
-shortening for a path that lengthens its high level by 181 ps.
-
-I found it because the boundary sweep, which reused this comparison, reported a
-pulse arriving wider than it left. A selector cannot do that, and the impossible
-number was the only reason I went and looked at the waveform.
-
-So highs and lows are kept apart here now, and rise delay and fall delay are
-reported separately, because their difference is the quantity that actually
-describes what the path does.
-
-What each deck gives up. Rising edges at the ring tap inside the measurement
-window. Rising edges at sel_ro over the same window. Transitions of the first
-ripple flop, which should come at half that rate. The narrowest complete high
-and the narrowest complete low at each node. And the two edge delays.
-
-A pass needs the counts to agree on all 32 paths and the blocked controls to
-deliver nothing.
-
-The controls matter more than they look. Each deck holds a cell's side inputs at
-the levels that open one path. If a level were wrong the cell would sit at a
-constant and the deck would report no edges. Running the same paths deliberately
-closed shows that a silent path really does read as zero here. That is what
-makes a passing open path evidence instead of an assumption.
-
-Run:
-    python3 analyze_mux_sweep.py /tmp/muxsweep
-    python3 analyze_mux_sweep.py --selftest
-"""
+"""Acceptance test for the 32-to-1 selection path, hardware item 2."""
 
 import argparse
 import csv
@@ -58,22 +10,13 @@ import os
 import re
 import sys
 
-T_START_NS = 8.0      # ring is enabled at 2 ns; ignore startup
-TOGGLE_SLACK = 1      # a window boundary can legitimately cost one toggle
+T_START_NS = 8.0
+TOGGLE_SLACK = 1
 
-# The first ripple stage divides by two, so a clean path gives half as many flop
-# rises as sel_ro rises. That is the count the measurement depends on.
-#
-# The width limit below is a screening threshold and not a library figure. The
-# sky130 datasheets do not publish a minimum clock pulse width for dfrtp_2. The
-# boundary sweep measured the real limit on B15 at the fast corner: a 105 ps high
-# at the tap survives the path and clocks the flop, a 71 ps one does not. So the
-# count is the real test and the width is the early warning.
 MAX_EROSION_PCT = 50.0
 
 
 def read_raw(path):
-    """ngspice wrdata output: a time column in front of every saved vector."""
     rows, names = [], None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -95,7 +38,6 @@ def read_raw(path):
 
 
 def crossings(t, v, level, t0):
-    """Times where v crosses level, with the direction, linearly interpolated."""
     out = []
     for i in range(1, len(v)):
         if t[i] < t0:
@@ -109,7 +51,6 @@ def crossings(t, v, level, t0):
 
 
 def deck_chain(directory, tag):
-    """Cell count and chain, read back out of the deck's own header comment."""
     path = os.path.join(directory, "mux_%s.spice" % tag)
     cells, chain = 0, ""
     if not os.path.isfile(path):
@@ -134,16 +75,6 @@ def median(xs):
 
 
 def level_stats(xs):
-    """Narrowest complete high and narrowest complete low, kept apart.
-
-    Taking one minimum over both polarities and comparing it node to node is the
-    error this function exists to prevent. A path that lengthens its high and
-    shortens its low will report the tap's high against sel_ro's low, and the
-    answer looks like erosion when nothing eroded.
-
-    The first and last interval are dropped. Both are clipped by the window
-    rather than by the circuit, so their width says nothing about the path.
-    """
     if len(xs) < 4:
         return 0.0, 0.0
     highs, lows = [], []
@@ -154,7 +85,6 @@ def level_stats(xs):
 
 
 def edge_delay(src, dst):
-    """Median time for an edge of one direction to travel from src to dst."""
     gaps = []
     for x in src[:-1]:
         later = [y for y in dst if y >= x]
@@ -164,19 +94,6 @@ def edge_delay(src, dst):
 
 
 def match_edges(rises_in, rises_out, t_end):
-    """Pair each ring edge with the selector edge it produced.
-
-    Totals over a fixed window cannot answer this. The selector delays every
-    edge, so the last ring edge has no time to arrive before the transient ends
-    and a total count reports it as lost. Item 6 hit the same thing: a pass
-    condition that assumes the window lines up with the period fails for a
-    reason that has nothing to do with the design.
-
-    So each ring edge is matched to a selector edge one delay later, and only a
-    ring edge with enough time left to have produced one is judged at all. A
-    swallowed pulse shows up as an unmatched edge in the middle of the run,
-    which is a real result. An edge left over at the end shows up as nothing.
-    """
     if len(rises_in) < 4 or len(rises_out) < 2:
         return 0, [], 0.0, 0.0
     period = median([rises_in[i + 1] - rises_in[i] for i in range(len(rises_in) - 1)])
@@ -185,7 +102,7 @@ def match_edges(rises_in, rises_out, t_end):
     judged, lost = 0, []
     for x in rises_in:
         if x + delay > t_end - 0.5 * period:
-            continue                      # no time left to have produced one
+            continue
         judged += 1
         if not any(abs(y - (x + delay)) <= tol for y in rises_out):
             lost.append(x)
@@ -193,7 +110,6 @@ def match_edges(rises_in, rises_out, t_end):
 
 
 def measure(t, vec, directory, tag):
-    """One deck, reduced to the numbers the pass condition needs."""
     tap, sel, q = vec
     level = 0.5 * max(max(tap), max(sel))
     t0 = T_START_NS * 1e-9
@@ -219,7 +135,6 @@ def measure(t, vec, directory, tag):
 
 
 def deck_corner(decks):
-    """Which corner the decks were written for, off their own .lib line."""
     names = {"ff": "fast", "tt": "typical", "ss": "slow"}
     for deck in decks:
         for line in open(deck, encoding="utf-8", errors="replace"):
@@ -255,9 +170,6 @@ def report(opens, controls, csv_path=None, corner="fast"):
                                100.0 * (1 - r["hi_out"] / r["hi_in"])))
 
     if opens:
-        # The stimulus is the same extracted ring in every deck, so the tap
-        # figures should agree across them. If they do not, something in the
-        # generator is varying that should not be.
         taps_hi = sorted(set("%.0f" % (r["hi_in"] * 1e12) for r in opens))
         taps_lo = sorted(set("%.0f" % (r["lo_in"] * 1e12) for r in opens))
         print()
@@ -326,13 +238,7 @@ def report(opens, controls, csv_path=None, corner="fast"):
     return 0
 
 
-# --------------------------------------------------------------------------
-# Self-test. The polarity mistake this file was corrected for passed every check
-# it had, so the checks were the problem. These plant it deliberately.
-# --------------------------------------------------------------------------
-
 def _synth_deck(d, tag, vdd, period, rise_d, fall_d, lose=False):
-    """A steady ring at the tap, and sel_ro with its own rise and fall delays."""
     step = 2e-12
     n = int(24e-9 / step)
     t = [i * step for i in range(n)]
@@ -405,9 +311,6 @@ def selftest():
 
     print("self-test of analyze_mux_sweep")
 
-    # B15's real numbers. The high grows 181 ps and the low shrinks 181 ps, so
-    # the narrowest level at the tap is a high and the narrowest at sel_ro is a
-    # low. Reporting that as erosion is the bug.
     def grows(d):
         _synth_deck(d, "B15", vdd, period, 0.360e-9, 0.541e-9)
     run("a path that lengthens its high is not called erosion", grows,
@@ -448,9 +351,6 @@ def main():
     if not files:
         raise SystemExit("no mux_*.raw.txt in %s; run the decks first" % args.directory)
 
-    # The decks in the directory are the expected N. A deck that was killed
-    # mid-run leaves no raw file, and a verdict over the files that do exist
-    # is a verdict over a subset. State the count and fail on a short one.
     decks = sorted(glob.glob(os.path.join(args.directory, "mux_*.spice")))
     decks = [d for d in decks if not os.path.basename(d).startswith("portable_")]
     have = {os.path.basename(f)[:-8] for f in files}

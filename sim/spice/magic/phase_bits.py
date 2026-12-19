@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Fill phase by phase: does any pair change sign as the fill grid moves?
-
-The SPICE runs are at phase 0. For the other phases each ring's frequency
-is moved from its phase-0 value by the slope that phase 0 itself shows,
-frequency change against fill load across the 48 rings, times that ring's
-difference in fill load from phase 0. Separations are percent of the
-arm's mean, as in compare_bits.py.
-
-Usage: python3 phase_bits.py LOADS_BASE.csv DECKS_BASE DECKS_FILL0
-                             LOADS_FILL0.csv [LOADS_FILLn.csv ...]
-"""
+"""Fill phase by phase: does any pair change sign as the fill grid moves?"""
 import csv
 import glob
 import os

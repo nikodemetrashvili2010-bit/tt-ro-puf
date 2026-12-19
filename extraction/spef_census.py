@@ -1,37 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Count what the shuttle's published SPEF says about who owns which net.
-
-A.2 left one question open. The flow writes the placer's instance name into GDS
-property 61, and for tt_um_litneet64_ro_puf 1792 of those are full RTL paths
-while for tt_um_PUF none of 351 are. The note said the second target's SPEF might
-still carry paths its GDS does not, and that A.3 should measure that rather than
-assume it either way. This measures it.
-
-It is a naming census and nothing else. It reads no capacitance value into any
-result, so the numbers below cannot move if the parasitics do, and nothing here
-predicts a response or ranks a ring.
-
-Two namespaces live in a SPEF and they are not the same namespace. Net names
-appear after *D_NET and instance names appear after *I, and the census reports
-them apart, because the GDS comparison is only entitled to the instance half.
-
-The design is flat by the time the SPEF is written, so none of this is SPEF
-hierarchy in the *DIVIDER sense -- there is not one divider character in either
-file. What survives is the pre-flattening RTL path, kept verbatim inside a single
-escaped identifier, dots and brackets and all. Reading it back as a path is the
-leak, and the census measures how far it goes by splitting on the escaped dot.
-
-    python3 spef_census.py PROJECT [PROJECT ...]     # census and cross-checks
-    python3 spef_census.py --json OUT PROJECT ...    # the same, machine readable
-    python3 spef_census.py --selftest                # planted faults, no inputs
-
-PROJECT is a shuttle project directory holding <name>.spef and <name>.v, where
-<name> is the directory's own name. GDS_CENSUS.json and RING_CENSUS.json are read
-from this script's own directory when they are there, and the checks that need
-them are skipped by name when they are not.
-"""
+"""Count what the shuttle's published SPEF says about who owns which net."""
 
 import argparse
 import collections
@@ -42,38 +12,20 @@ import re
 import sys
 import tempfile
 
-# The parser below assumes these three, so it checks them rather than trusting
-# them. A file that declared a different divider would still parse, and every
-# path count in the census would be wrong by an amount nothing else would catch.
 EXPECT_DIVIDER = "/"
 EXPECT_DELIMITER = ":"
 EXPECT_BUS = "[]"
 
-# *C_UNIT 1 PF is what both shuttle files declare. No capacitance value reaches a
-# result here, but the per-net total is checked against the sum of its own *CAP
-# entries, and that check is only meaningful if both sides are the same unit.
 EXPECT_CAP_UNIT = "PF"
 
-# Every *CAP entry is printed to six significant digits, and a net here holds up
-# to a few hundred of them, so a net total and the sum of its own entries cannot
-# agree exactly. The worst relative residual over both shuttle files is 6.1e-06.
-# The gate is set an order of magnitude above that rather than at it.
 CAP_SUM_TOLERANCE = 1e-4
 
-# The escaped dot is the separator to split on. In the file the RTL path
-# genblk1[0].puf_buffer.ro_array_1[0].inter_wire[3] is written as one identifier
-# with every dot and bracket backslash-escaped, so a plain split(".") finds
-# nothing and a split on "\\." finds the path the author wrote.
 SEP = "\\."
 
 NETLIST_CELL_RE = re.compile(r"\b(sky130_\w+)\s+(\\?\S+?)\s*\(", re.M)
 NETLIST_DECL_RE = re.compile(
     r"^\s*(input|output|inout|wire|supply0|supply1)\s+"
     r"(?:\[\s*(\d+)\s*:\s*(\d+)\s*\]\s+)?(\\?\S+?)\s*;", re.M)
-
-
-# --------------------------------------------------------------------------
-# reading
 
 
 def unescape(name):
@@ -105,13 +57,7 @@ class Spef(object):
 
 
 def read_spef(path):
-    """Everything this census needs out of one SPEF, in one pass.
-
-    Deliberately not a general SPEF reader. It knows *NAME_MAP, *PORTS, *D_NET
-    with its *CONN and *CAP sections, and it records anything it did not
-    recognise instead of skipping it, so a file shaped differently from these two
-    fails loudly rather than censusing half of itself.
-    """
+    """Everything this census needs out of one SPEF, in one pass."""
     spef = Spef()
     section = None
     net = None
@@ -217,13 +163,7 @@ def read_spef(path):
 
 
 def resolve(spef, token):
-    """A *N reference or a literal name, either way as a plain string.
-
-    None when a *N reference has no entry in the name map. The caller drops
-    those rather than comparing them against the netlist, because a dangling
-    reference is already reported by its own check and should not also arrive
-    as an unknown net.
-    """
+    """A *N reference or a literal name, either way as a plain string."""
     if token.startswith("*"):
         return spef.name_map.get(token[1:])
     return token
@@ -262,10 +202,6 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-# --------------------------------------------------------------------------
-# census
-
-
 class Report(object):
     def __init__(self, title):
         self.title = title
@@ -284,15 +220,7 @@ class Report(object):
 
 
 def family(names):
-    """Group escaped RTL paths by parent path.
-
-    Returns parent -> sorted leaf names. This is the whole recovery step and it
-    is deliberately blind to the design: it splits on the separator and groups,
-    and it never looks for a word like "ring" or "osc" in a name. What it can say
-    is how many distinct owners the paths describe and how many children each
-    has. Whether an owner is a ring is settled by comparing that count against
-    the ring census, which was produced from the netlist by different code.
-    """
+    """Group escaped RTL paths by parent path."""
     groups = collections.defaultdict(list)
     for name in names:
         parts = segments(name)
@@ -301,13 +229,7 @@ def family(names):
 
 
 def widest_family(groups):
-    """The parent count at the most common children-per-parent size.
-
-    In both shuttle targets the ring arrays are the largest equal-sized family of
-    parents, and the counters and the arbiter form smaller families beside them.
-    Picking the largest family by parent count rather than by name is what keeps
-    this from being a per-design pattern.
-    """
+    """The parent count at the most common children-per-parent size."""
     sizes = collections.Counter(len(leaves) for leaves in groups.values())
     if not sizes:
         return 0, 0
@@ -407,9 +329,6 @@ def census_project(directory, gds_census=None, ring_census=None):
 
     path_nets = [n for n in net_names if is_path(n)]
     path_insts = [n for n in inst_names if is_path(n)]
-    # Unescaping is what lets a SPEF name be compared with a netlist identifier
-    # at all, and it is lossy: a\.b and a.b both come out as a.b. If two names
-    # collide the census would count two nets as one and never say so.
     collapsed = collections.Counter(unescape(n) for n in spef.name_map.values())
     collisions = [n for n, c in collapsed.items() if c > 1]
     report.check("distinct names stay distinct once unescaped",
@@ -442,8 +361,6 @@ def census_project(directory, gds_census=None, ring_census=None):
         "nets_omitted": len(absent),
     })
 
-    # the two namespaces are written by different stages, so when both carry
-    # paths they are an independent check on each other
     if path_insts:
         owners_from_nets = set(net_groups)
         owners_from_insts = {".".join(segments(n)[:-2]) for n in path_insts}
@@ -496,10 +413,6 @@ def census_project(directory, gds_census=None, ring_census=None):
                      rings.get("netlist_sha256", "")[:16])
         data["rings"] = rings.get("rings")
 
-    # ---- classification ----------------------------------------------------
-    # A.3's acceptance condition asks for failures to be classified. Nothing
-    # fails on these two, so what gets classified is the leak: how much of the
-    # author's own structure each published file hands over without extraction.
     if path_insts and path_nets:
         tier = "instance and net names both carry the RTL path"
     elif path_nets:
@@ -511,10 +424,6 @@ def census_project(directory, gds_census=None, ring_census=None):
     data["classification"] = tier
 
     return report, data
-
-
-# --------------------------------------------------------------------------
-# output
 
 
 def print_report(report, data):
@@ -568,16 +477,6 @@ def run(directories, json_out=None):
             handle.write("\n")
         print("wrote %s" % json_out)
     return 1 if failed else 0
-
-
-# --------------------------------------------------------------------------
-# archive verification
-#
-# extraction/inputs/ is gitignored and never mirrored, so CI cannot re-run the
-# census on the real files. What it can do is re-check the census against the
-# other three archived JSONs, arithmetically, with no input file present. That
-# catches the failure this repo actually has to worry about: a recorded number
-# edited without the file it came from changing.
 
 
 def verify_archive(here=None, quiet=False):
@@ -688,15 +587,6 @@ def print_checks(report):
     for name, ok, detail in report.checks:
         print("  %-58s %-4s %s" % (name, "pass" if ok else "FAIL", detail))
     print("\n%d checks, %d failed" % (len(report.checks), len(report.failures)))
-
-
-# --------------------------------------------------------------------------
-# selftest
-#
-# The fixture is a four-ring design with the same shape as the real targets: an
-# RTL path per ring net, a flat synthesis name for everything else, and a second
-# namespace of instance names that may or may not carry the path. Each planted
-# fault is one edit and it declares which check it must trip.
 
 
 RINGS = 4
@@ -910,13 +800,9 @@ def selftest():
            orphan_net=True)
     plants("two names that unescape alike trip the injectivity check",
            "distinct names stay distinct once unescaped", collide=True)
-    # a divider inside a name would mean the design was not flat after all, and
-    # every owner count here would be counting the wrong thing
     plants("a divider inside a name trips the divider-in-name check",
            "no name carries the declared divider", divider_in_name=True)
 
-    # a missing ring has to change the owner count, or the ring comparison is
-    # a check that cannot fail
     report, data = census(drop_ring=True)
     note("dropping one ring drops the owner count to %d" % (RINGS - 1),
          data["net_owners"] == RINGS - 1)
@@ -941,9 +827,6 @@ def selftest():
 
     note("every planted fault named a distinct check", len(tripped) == 13)
 
-    # --verify-archive is the only thing CI can run against the real numbers,
-    # since the inputs are never committed. A flag that cannot fail is worse
-    # than no flag, so it gets planted faults too.
     def archive(edit=None):
         with tempfile.TemporaryDirectory() as tmp:
             spef_sha, net_sha = "a" * 64, "b" * 64
