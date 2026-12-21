@@ -56,7 +56,8 @@ AUTHORED = {"G3_RUNBOOK.json": "g3_runbook.py",
             "FLOW_SURFACE.json": "gen_placement_cfg.py",
             "G2_AMENDMENT.json": "g2_decision.py",
             "PREREG_AMENDMENT.json": "preregister.py",
-            "PREREG_AMENDMENT_2.json": "preregister.py"}
+            "PREREG_AMENDMENT_2.json": "preregister.py",
+            "PREREG_AMENDMENT_3.json": "preregister.py"}
 
 SELF = "RELEASE_MANIFEST.json"
 

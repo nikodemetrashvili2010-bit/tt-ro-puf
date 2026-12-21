@@ -65,7 +65,7 @@ Scripts without a path are in `sim/spice/gono/` or `chip/`.
   anywhere from 0.24% to 0.44% by other runs. Every bit count in the paper
   depends on it
 - The preregistered 0.6179% line was set on the old 0.062%. It stays frozen,
-  see section 9 of the paper
+  the third amendment says why
 - Stop boundary at tt and ss finer than 5 ps
 - The clock over the Arm B macros, the SPEF doesn't see inside them
 - The bench. The demo board's RP2040 is rated to 85 C and the plan goes to

@@ -98,7 +98,7 @@
       "pass": true
     },
     {
-      "detail": "5 authored",
+      "detail": "6 authored",
       "id": "S12",
       "name": "every authored file names a checker that is in chip/",
       "pass": true
@@ -133,6 +133,7 @@
     "PREREGISTRATION.json": "81b697b4904dd406586df06d8ff411fdcd50b331420eba62c840bc4bfec58b8f",
     "PREREG_AMENDMENT.json": "056b8188b68f8e057309d1905dd6fc9d8d288d86ad1bde5dc8ea8d90f81d13c3",
     "PREREG_AMENDMENT_2.json": "20d61d0dc0e38813760f6d15a48caa795d1265f740656f11c8c38ed3f2bd5c18",
+    "PREREG_AMENDMENT_3.json": "00fe9e429fb1e5e8087f50e17ee3bed2026c9652ac5a1689e404875dccc1e39c",
     "RELEASE_MANIFEST.json": null,
     "RTL_LINT.json": "bd1abe521020a7b16d6089a1a0800a1704a06ec0224c02f187a7fa0f6642f291",
     "TILE_BUDGET.json": "36462dcd58b13a770be0a49a03f848dd427963896b4071b8f31ba45c5c4e4ce2",
@@ -158,9 +159,9 @@
     "observability_spec.py": "d7e9aa6090c76263cd9a9925e18f8863cae6ab3ca54d7a9e38c5354a18c99a89",
     "placement.cfg": "92ec928f3d8a313242275524aefa750b12ea874c32a265b89900a9c2f7977d11",
     "placement_fidelity.py": "13671ee15035440d68bda682025137d9a01bf7034d79617661b42f3ca18a6cac",
-    "preregister.py": "dbdd87716a957402cdca33ddb278b2b5028813c4c0afdff5f7e1152fbaa71e2d",
+    "preregister.py": "39464e30f945f5c084290a19c40de225fee86767e85bded001b1447928a28750",
     "primary_tests.py": "0418b0a9c2c83dcf46387e9d79f897ba9c228a2c1f836484422cd899642a70c4",
-    "release_manifest.py": "bb136c854be5fec7b282bb84b0616d5431210d72d7f4afb055f6f408a3db70fe",
+    "release_manifest.py": "16b657b1238573d37c5e2211397d43850d067a2701c59b8d18ee6f9485c117f6",
     "ro_armc.v": "a9f412a8dffe60ca4d190aa44fd3bd72e247000f007cbab1fc9db71c436e9093",
     "tile_budget.py": "723559254899b182ddfc24f4b5916e899679a18ae74488550d84f1aae5e8c200",
     "verify_phaseE.py": "4d7dfb826e15bea61d7285ac6f11dba81fc2df74715541fe00be337ac37fa075"

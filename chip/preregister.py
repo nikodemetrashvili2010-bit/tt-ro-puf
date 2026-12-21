@@ -10,6 +10,7 @@ import csv
 import hashlib
 import itertools
 import json
+import math
 import os
 import re
 import sys
@@ -25,6 +26,8 @@ TOLERANCES = os.path.join(ROOT, "extraction", "TOLERANCES.json")
 
 AMENDMENT = os.path.join(HERE, "PREREG_AMENDMENT.json")
 AMENDMENT2 = os.path.join(HERE, "PREREG_AMENDMENT_2.json")
+AMENDMENT3 = os.path.join(HERE, "PREREG_AMENDMENT_3.json")
+PREDICTIONS = os.path.join(HERE, "PREDICTIONS.json")
 SPEF_TABLES = {"A": ("sim/spice/gono/rc_validation_3arm.csv", "rc_MHz"),
                "B": ("sim/spice/gono/armb3/armb_instances_out.txt", "f_kNN"),
                "C": ("sim/spice/gono/rc_validation_armc.csv", "rc_MHz")}
@@ -39,6 +42,7 @@ LIBRARY_VOLTS = (1.60, 1.95)
 
 METHOD_KEYS = ("statistic", "centring", "test", "shuffles", "seed",
                "generator", "sided", "level", "interval", "decision")
+M2_METHOD_KEYS = ("statistic", "shuffles", "seed", "generator", "sided", "p")
 
 FROZEN_SHA256 = \
     "81b697b4904dd406586df06d8ff411fdcd50b331420eba62c840bc4bfec58b8f"
@@ -384,7 +388,8 @@ def amendment_main():
         if not r["pass"]:
             print("       %s: %s" % (r["id"], r["detail"]))
     bad2 = amendment2_main(pre, am)
-    return 1 if bad or bad2 else 0
+    bad3 = amendment3_main(pre, am)
+    return 1 if bad or bad2 or bad3 else 0
 
 
 def amendment_selftest():
@@ -702,6 +707,300 @@ def amendment2_selftest():
     return ok
 
 
+def phi(x):
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def amendment3_context():
+    ctx = amendment2_context()
+    ctx["am2_hash"] = sha256_file(AMENDMENT2)
+    ctx["pred_hash"] = sha256_file(PREDICTIONS)
+    with open(OBS, "r", encoding="utf-8") as fh:
+        ctx["safe_windows"] = json.load(fh)["windows"]["safe"]
+    with open(TOLERANCES, "r", encoding="utf-8") as fh:
+        ctx["scaling_rule"] = json.load(fh)["margin_rule"]["scaling_rule"]
+    with open(PREDICTIONS, "r", encoding="utf-8") as fh:
+        arms = json.load(fh)["arms"]
+    ctx["archived"] = dict((arm, arms[arm]["scored"]) for arm in "ABC")
+    return ctx
+
+
+def load_amendment3():
+    with open(AMENDMENT3, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def all_right(first, second, line, sigma_ring):
+    s1, s2 = separations(first), separations(second)
+    _, both = scored_pairs(first, second, line)
+    sp = sigma_ring * math.sqrt(2.0)
+    pr = 1.0
+    for j, (x, y) in enumerate(zip(s1, s2)):
+        if "%d/%d" % (2 * j, 2 * j + 1) in both:
+            pr *= phi(min(abs(x), abs(y)) / sp)
+    return pr
+
+
+def amendment3_checks(pre, am1, am2, am3, ctx):
+    res = Results()
+    listed = am3.get("amends", []) + am3.get("kept_as_frozen", [])
+    items = {it.get("id"): it for it in listed}
+
+    rec = am3.get("frozen_record", {}).get("chip/PREREGISTRATION.json")
+    ams = am3.get("amendment_record", {})
+    arc = am3.get("archive_record", {}).get("chip/PREDICTIONS.json")
+    res.add("D01", "it records the frozen file, both amendments and the "
+                   "archive by hash",
+            rec == FROZEN_SHA256 == ctx["prereg_hash"]
+            and ams.get("chip/PREREG_AMENDMENT.json") == ctx["am1_hash"]
+            and ams.get("chip/PREREG_AMENDMENT_2.json") == ctx["am2_hash"]
+            and arc == ctx["pred_hash"],
+            "second amendment recorded %s, on disk %s; archive recorded %s,"
+            " on disk %s"
+            % (str(ams.get("chip/PREREG_AMENDMENT_2.json"))[:12],
+               ctx["am2_hash"][:12], str(arc)[:12], ctx["pred_hash"][:12]))
+
+    why = " ".join(am3.get("not_a_preregistration_why", []))
+    res.add("D02", "it says on its face it is not a preregistration",
+            am3.get("kind") == "amendment"
+            and am3.get("not_a_preregistration") is True
+            and am3.get("supersedes_nothing") is True
+            and "never be cited" in why
+            and am3.get("dies_read_when_written") == 0,
+            "dies read when written: %s" % am3.get("dies_read_when_written"))
+
+    unquoted = []
+    for iid, it in sorted(items.items()):
+        try:
+            v = frozen_value(pre, it["frozen_key"])
+        except (KeyError, TypeError):
+            unquoted.append("%s names no key %s" % (iid, it.get("frozen_key")))
+            continue
+        if not (isinstance(v, str) and it.get("frozen_text")
+                and it["frozen_text"] in v):
+            unquoted.append("%s misquotes %s" % (iid, it["frozen_key"]))
+        if "first_amendment_text" in it:
+            w = am1.get(it.get("first_amendment_key", ""))
+            if isinstance(w, list):
+                w = " ".join(w)
+            if not (isinstance(w, str) and it["first_amendment_text"]
+                    and it["first_amendment_text"] in w):
+                unquoted.append("%s misquotes the first amendment's %s"
+                                % (iid, it.get("first_amendment_key")))
+    res.add("D03", "every item quotes what it amends or keeps, as it stands",
+            bool(items) and not unquoted,
+            "; ".join(unquoted) or "%d item(s)" % len(items))
+
+    late = []
+    for iid, it in sorted(items.items()):
+        d = it.get("decided", "")
+        if not (am2.get("written", "") < d <= am3.get("written", "")
+                and d[:7] < pre["silicon_expected"]):
+            late.append("%s dated %s" % (iid, d))
+        for k in ("by", "now", "why", "gives_up"):
+            if not it.get(k):
+                late.append("%s has no %s" % (iid, k))
+    ids = [it.get("id") for it in listed]
+    if len(set(ids)) != len(ids):
+        late.append("two items share an id")
+    res.add("D04", "every item is dated after the second amendment and "
+                   "before silicon, and says who, what, why and what it "
+                   "gives up",
+            bool(items) and not late, "; ".join(late) or "%d item(s)"
+            % len(items))
+
+    nom = items.get("nominal", {})
+    cond = pre["conditions"]
+    volts = [it for it in am1.get("amends", []) if it.get("id") == "voltage"]
+    box = volts[0]["now_value"] if volts else cond["voltage_v"]
+    off = []
+    if nom.get("voltage_v") != sorted(box)[1]:
+        off.append("%s V is not the middle of the box %s"
+                   % (nom.get("voltage_v"), box))
+    if nom.get("temperature_c") != sorted(cond["temperature_c"])[1]:
+        off.append("%s C is not the middle temperature"
+                   % nom.get("temperature_c"))
+    if nom.get("window_selects") != cond["window_selects"]:
+        off.append("window selects %s, frozen %s"
+                   % (nom.get("window_selects"), cond["window_selects"]))
+    if nom.get("windows") != ctx["safe_windows"]:
+        off.append("windows %s, OBSERVABILITY.json %s"
+                   % (nom.get("windows"), ctx["safe_windows"]))
+    if nom.get("readings_per_ring") != (len(cond["window_selects"])
+                                        * cond["repeats_per_cell"]):
+        off.append("%s readings a ring" % nom.get("readings_per_ring"))
+    res.add("D05", "the nominal cell is the middle of the amended box, with "
+                   "every safe window and every repeat",
+            bool(nom) and not off, "; ".join(off) or "%s V, %s C, windows %s"
+            % (nom.get("voltage_v"), nom.get("temperature_c"),
+               nom.get("windows")))
+
+    n = items.get("line", {}).get("numbers", {})
+    line = ctx["line"]
+    off = []
+    old, new = n.get("mismatch_when_frozen_pct"), n.get("mismatch_now_pct")
+    rng = n.get("mismatch_range_pct") or []
+    at = n.get("all_scored_right_at_pct") or []
+    if n.get("line_pct_f") != line:
+        off.append("line %s, TOLERANCES.json %s" % (n.get("line_pct_f"),
+                                                    line))
+    if not (isinstance(old, float) and isinstance(new, float)
+            and old > 0 and new > 0 and len(rng) == 2
+            and at == [rng[0], new, rng[1]]):
+        off.append("the mismatch figures are incomplete")
+    else:
+        if ("%s percent" % old) not in ctx["scaling_rule"]:
+            off.append("TOLERANCES.json was not built on %s percent" % old)
+        if abs(line / new - n.get("line_in_ring_sigmas", -1)) > 0.005:
+            off.append("line in ring sigmas")
+        wrong = 1.0 - phi(line / (new * math.sqrt(2.0)))
+        if abs(wrong - n.get("pair_wrong_at_line", -1)) > 0.0005:
+            off.append("a pair on the line is wrong %.4f of the time" % wrong)
+        resc = line * new / old
+        if abs(resc - n.get("rescaled_line_pct_f", -1)) > 0.0005:
+            off.append("the rescaled line is %.4f" % resc)
+        for arm in "ABC":
+            f1, f2 = ctx["first"][arm], ctx["second"][arm]
+            _, both = scored_pairs(f1, f2, line)
+            if (n.get("scored") or {}).get(arm) != both \
+                    or ctx["archived"][arm] != both:
+                off.append("Arm %s scores %s at the line" % (arm, both))
+            _, rb = scored_pairs(f1, f2, resc)
+            if (n.get("scored_at_rescaled_line") or {}).get(arm) != rb:
+                off.append("Arm %s scores %s at the rescaled line"
+                           % (arm, rb))
+        given = n.get("all_scored_right") or {}
+        if sorted(given) != ["A", "C"]:
+            off.append("chances given for arms %s" % sorted(given))
+        for arm, vals in sorted(given.items()):
+            if len(vals) != len(at):
+                off.append("Arm %s gives %d chances" % (arm, len(vals)))
+                continue
+            for s, v in zip(at, vals):
+                got = all_right(ctx["first"][arm], ctx["second"][arm],
+                                line, s)
+                if abs(got - v) > 0.0015:
+                    off.append("Arm %s at %s percent is %.3f, not %s"
+                               % (arm, s, got, v))
+    res.add("D06", "the line it keeps, and every number it gives for it, "
+                   "worked again from the tables and TOLERANCES.json",
+            bool(n) and not off, "; ".join(off) or "line %s, rescaled %s"
+            % (line, n.get("rescaled_line_pct_f")))
+
+    m2 = items.get("m2_test", {})
+    m = m2.get("method", {})
+    miss = [k for k in M2_METHOD_KEYS if k not in m]
+    text = " ".join(m2.get("now", []))
+    good = (not miss and isinstance(m.get("shuffles"), int)
+            and m["shuffles"] >= 10000 and isinstance(m.get("seed"), int)
+            and str(m["seed"]) in m.get("generator", "")
+            and str(m["seed"]) in text and str(m["shuffles"]) in text)
+    res.add("D07", "M2's shuffles and seed are named, and the text says the "
+                   "same",
+            bool(m2) and good, "missing %s" % ", ".join(miss) if miss
+            else "%s shuffles, seed %s" % (m.get("shuffles"), m.get("seed")))
+    return res
+
+
+def amendment3_main(pre, am1):
+    am2 = load_amendment2()
+    am3 = load_amendment3()
+    ctx = amendment3_context()
+    res = amendment3_checks(pre, am1, am2, am3, ctx)
+    print("\nG.4 third amendment, written %s, %d item(s) and %d kept, "
+          "recording %s" % (am3["written"], len(am3["amends"]),
+                            len(am3["kept_as_frozen"]),
+                            ctx["am2_hash"][:16]))
+    for it in am3["amends"] + am3["kept_as_frozen"]:
+        print("  %-13s %s  %s" % (it["id"], it["decided"], it["frozen_key"]))
+    nom = [it for it in am3["amends"] if it["id"] == "nominal"]
+    if nom:
+        print("  nominal       %s V, %s C, windows %s pooled"
+              % (nom[0]["voltage_v"], nom[0]["temperature_c"],
+                 " ".join(str(w) for w in nom[0]["windows"])))
+    print()
+    for r in res.rows:
+        print("  %-4s %-58s %s" % (r["id"], r["name"][:58],
+                                   "pass" if r["pass"] else "FAIL"))
+    bad = res.failed()
+    print("\n  %s" % ("all %d checks pass" % len(res.rows) if not bad
+                      else "FAILED: " + ", ".join(bad)))
+    for r in res.rows:
+        if not r["pass"]:
+            print("       %s: %s" % (r["id"], r["detail"]))
+    return bad
+
+
+def amendment3_selftest():
+    with open(PREREG, "r", encoding="utf-8") as fh:
+        pre = json.load(fh)
+    with open(AMENDMENT, "r", encoding="utf-8") as fh:
+        am1 = json.load(fh)
+    am2 = load_amendment2()
+    am3 = load_amendment3()
+    ctx = amendment3_context()
+    clean = amendment3_checks(pre, am1, am2, am3, ctx)
+    if clean.failed():
+        print("  FAIL: the third amendment as it stands fails %s"
+              % ", ".join(clean.failed()))
+        return False
+    print("  the third amendment as it stands passes all %d checks"
+          % len(clean.rows))
+
+    def item(a, iid):
+        return [it for it in a["amends"] + a["kept_as_frozen"]
+                if it["id"] == iid][0]
+
+    def nums(a):
+        return item(a, "line")["numbers"]
+
+    def f_table(a, c):
+        s = list(c["second"]["A"])
+        s[10] = s[11]
+        c["second"]["A"] = s
+
+    faults = [
+        ("D01", "the second amendment recorded by another hash",
+         lambda a, c: a["amendment_record"].update(
+             {"chip/PREREG_AMENDMENT_2.json": "0" * 64})),
+        ("D01", "the archive recorded by another hash",
+         lambda a, c: a["archive_record"].update(
+             {"chip/PREDICTIONS.json": "0" * 64})),
+        ("D02", "an amendment written after a die was read",
+         lambda a, c: a.update(dies_read_when_written=1)),
+        ("D03", "a quote of M1 that is not what it says",
+         lambda a, c: item(a, "m1_sign").update(
+             frozen_text="the number whose measured sign differs")),
+        ("D04", "an item dated before the second amendment was written",
+         lambda a, c: item(a, "nominal").update(decided="2026-10-20")),
+        ("D05", "a nominal cell at 1.98 V, outside the amended box",
+         lambda a, c: item(a, "nominal").update(voltage_v=1.98)),
+        ("D05", "a nominal cell without the 2048 window",
+         lambda a, c: item(a, "nominal").update(windows=[256, 512])),
+        ("D06", "a pair that scores at the rescaled line",
+         lambda a, c: nums(a)["scored_at_rescaled_line"].update(
+             A=["12/13"])),
+        ("D06", "a better chance than the tables give",
+         lambda a, c: nums(a)["all_scored_right"].update(
+             A=[0.998, 0.990, 0.924])),
+        ("D06", "a magic table that puts Arm A's 10/11 level", f_table),
+        ("D07", "M2's method without a seed",
+         lambda a, c: item(a, "m2_test")["method"].pop("seed")),
+    ]
+    ok = True
+    for want, label, fault in faults:
+        a3, c3 = copy.deepcopy(am3), copy.deepcopy(ctx)
+        fault(a3, c3)
+        tripped = set(amendment3_checks(pre, am1, am2, a3, c3).failed())
+        if tripped == {want}:
+            print("  ok    %-4s %s" % (want, label))
+        else:
+            print("  FAIL  %-4s %s -- tripped %s"
+                  % (want, label, ", ".join(sorted(tripped)) or "nothing"))
+            ok = False
+    return ok
+
+
 def fixture_files(tmp, mutate=None):
     tol = {"margin_rule": {"k": 5, "high_margin_threshold_fF": 0.6622,
                            "sigma_pair_fF": 0.1324,
@@ -866,6 +1165,9 @@ def selftest():
 
     print("\n  the second amendment, faults on copies of the real files")
     ok = amendment2_selftest() and ok
+
+    print("\n  the third amendment, faults on copies of the real files")
+    ok = amendment3_selftest() and ok
 
     print("\n  %s" % ("all faults isolated" if ok else "SELFTEST FAILED"))
     return 0 if ok else 1

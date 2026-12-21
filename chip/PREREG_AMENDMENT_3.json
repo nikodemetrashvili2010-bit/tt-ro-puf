@@ -1,0 +1,268 @@
+{
+  "_comment": [
+    "A third amendment to G.4, written 2026-12-21. It changes no byte of",
+    "chip/PREREGISTRATION.json, of either earlier amendment or of",
+    "chip/PREDICTIONS.json, and records all four by hash. It names the",
+    "reading the metrics are computed from, which the frozen file calls",
+    "the nominal cell and never defines, closes the two things the first",
+    "amendment left open, and records why the abstention line stays as",
+    "frozen now that the mismatch it was built on turned out 5.6 times",
+    "too small.",
+    "",
+    "preregister.py --amendment holds it like the other two: its quotes",
+    "against the files it amends, its hashes against the files on disk,",
+    "the nominal cell against the amended box, and the numbers it gives",
+    "for the line worked again from the tables the second amendment names."
+  ],
+  "written": "2026-12-21",
+  "gate": "G.4",
+  "kind": "amendment",
+  "not_a_preregistration": true,
+  "not_a_preregistration_why": [
+    "PREREGISTRATION.json was frozen on 31 August. This file was written",
+    "on 21 December, after the mismatch figure was corrected and with both",
+    "extractions in hand. No die had been read and none exists yet, so",
+    "none of it can have been fitted to data, but it is a decision taken",
+    "late, and it must never be cited as though it carried the frozen",
+    "file's weight."
+  ],
+  "dies_read_when_written": 0,
+  "supersedes_nothing": true,
+  "frozen_record": {
+    "chip/PREREGISTRATION.json": "81b697b4904dd406586df06d8ff411fdcd50b331420eba62c840bc4bfec58b8f"
+  },
+  "amendment_record": {
+    "chip/PREREG_AMENDMENT.json": "056b8188b68f8e057309d1905dd6fc9d8d288d86ad1bde5dc8ea8d90f81d13c3",
+    "chip/PREREG_AMENDMENT_2.json": "20d61d0dc0e38813760f6d15a48caa795d1265f740656f11c8c38ed3f2bd5c18"
+  },
+  "archive_record": {
+    "chip/PREDICTIONS.json": "8a7bf09522d1539eaa768340042a9d2ccbe72538b5b4a1b56338623b7bc3af23"
+  },
+  "amends": [
+    {
+      "id": "nominal",
+      "frozen_key": "primary_metrics.M4.definition",
+      "frozen_text": "at the nominal cell",
+      "decided": "2026-12-21",
+      "by": "Nikoloz",
+      "now": [
+        "The nominal cell is 1.80 V and 25 C. The frozen box counts each",
+        "window as its own cell, so here it means the three cells at that",
+        "voltage and temperature, one for each safe window, read together.",
+        "A ring's value there is its counts summed over every reading in",
+        "those three cells, 60 of them, over the gate time summed over the",
+        "same readings, a reading's gate time being its window in clock",
+        "cycles over the reference clock actually applied. That is the",
+        "ring's mean frequency over all the time it was counted. M2 and M4",
+        "use these sixteen values an arm. In any single cell, which is what",
+        "M3 reads, a ring's value is the same sum over that cell's twenty",
+        "readings."
+      ],
+      "voltage_v": 1.8,
+      "temperature_c": 25,
+      "window_selects": [
+        0,
+        1,
+        2
+      ],
+      "windows": [
+        256,
+        512,
+        2048
+      ],
+      "readings_per_ring": 60,
+      "why": [
+        "M2 and M4 say at the nominal cell and nothing defines it, and the",
+        "frozen box has three cells at 1.80 V and 25 C, one a window. Taking",
+        "one window would throw away two thirds of the readings at the one",
+        "setting the claims rest on. Summing counts over time instead of",
+        "averaging sixty frequencies weights each reading by how long it",
+        "counted, so the 2048 window carries most of it and the one count a",
+        "stop can cost matters least. Found open on 26 October."
+      ],
+      "gives_up": [
+        "a single window a reader can redo from one column, and the three",
+        "windows as separate checks on each other. They are one number now."
+      ]
+    },
+    {
+      "id": "m1_sign",
+      "frozen_key": "primary_metrics.M1.definition",
+      "frozen_text": "the number whose measured sign matches the sign predicted",
+      "decided": "2026-12-21",
+      "by": "Nikoloz",
+      "now": [
+        "A pair's measured sign is the sign of f_a minus f_b, both values at",
+        "the nominal cell as above, a being the lower ring index. M1 counts",
+        "the scored pairs whose measured sign is the predicted one. A pair",
+        "whose two values come out exactly equal counts as a miss."
+      ],
+      "why": [
+        "M1 says which sign and not where it is read. Twenty-seven cells give",
+        "up to twenty-seven signs for a pair, and a cell picked after reading",
+        "them would be a result picked. Reading M1 where M2 and M4 are read",
+        "means one set of sixteen values an arm serves all three. A tie is",
+        "close to impossible with sums of tens of thousands of counts, and",
+        "counting it as a miss means it can never help the claim."
+      ],
+      "gives_up": [
+        "M1 is not tested at the corners, where the layout term may be",
+        "stronger or weaker. M3 says how many signs hold across the box, and",
+        "that is all the corners get."
+      ]
+    },
+    {
+      "id": "m2_test",
+      "frozen_key": "primary_metrics.M2.definition",
+      "frozen_text": "Spearman correlation of the 16 per-ring mean frequencies between every pair of dies",
+      "first_amendment_key": "still_open",
+      "first_amendment_text": "The number of shuffles and the seed for M2's p-value",
+      "decided": "2026-12-21",
+      "by": "Nikoloz",
+      "now": [
+        "M2's p-value takes 100000 shuffles from one random.Random(20261221).",
+        "Each shuffle draws a fresh order of the sixteen ring labels for each",
+        "die in turn, in the order the dies were read, and works the mean",
+        "pairwise Spearman correlation out again. p is the share of",
+        "shuffles, the observed labels counted as one of them, whose mean is",
+        "at or above the observed one."
+      ],
+      "method": {
+        "statistic": "the mean of the pairwise Spearman correlations of the sixteen nominal values an arm, over every pair of dies read",
+        "shuffles": 100000,
+        "seed": 20261221,
+        "generator": "one random.Random(20261221), random.shuffle on each die's sixteen labels in the order the dies were read, again for every shuffle",
+        "sided": "one-sided, the mean at or above the observed",
+        "p": "the share of shuffles, the observed labels counted as one, at or above the observed mean"
+      },
+      "why": [
+        "The first amendment chose the test and left the count and the seed.",
+        "They move p in its last digits and nothing else, but written before",
+        "any die nobody can run the shuffle again until it suits. 100000 is",
+        "what M4 uses."
+      ],
+      "gives_up": [
+        "any other seed or count. The p-value is one number now, the same on",
+        "every run, and it cannot be refined later."
+      ]
+    },
+    {
+      "id": "m4_secondary",
+      "frozen_key": "primary_metrics.M4.definition",
+      "frozen_text": "divided by the same figure for Arm A on the same die",
+      "first_amendment_key": "still_open",
+      "first_amendment_text": "Whether the secondary named on 3 October gets an interval",
+      "decided": "2026-12-21",
+      "by": "Nikoloz",
+      "now": [
+        "The secondary gets no interval. It is reported as one number beside",
+        "M4: Arm C's pooled spread inside its two halves, as the first",
+        "amendment lists them, over Arm A's spread."
+      ],
+      "why": [
+        "It decides nothing, and an interval beside it would read as a test.",
+        "It is there to show how much of M4 is the column's height, and a",
+        "point value does that."
+      ],
+      "gives_up": [
+        "a way to say how sure that number is. On one die there would be",
+        "little to say anyway."
+      ]
+    }
+  ],
+  "kept_as_frozen": [
+    {
+      "id": "line",
+      "frozen_key": "exclusions.abstention",
+      "frozen_text": "below the high-margin threshold in TOLERANCES.json",
+      "decided": "2026-12-21",
+      "by": "Nikoloz",
+      "now": [
+        "The line stays 0.6179 percent of the arm's mean, read from",
+        "extraction/TOLERANCES.json the way the second amendment says, and",
+        "TOLERANCES.json is not touched. The scored pairs stay the five in",
+        "Arm A and the three in Arm C that chip/PREDICTIONS.json archived."
+      ],
+      "numbers": {
+        "line_pct_f": 0.6179,
+        "mismatch_when_frozen_pct": 0.062,
+        "mismatch_now_pct": 0.345,
+        "mismatch_range_pct": [
+          0.237,
+          0.438
+        ],
+        "mismatch_source": "docs/paper_draft.md section 5.6, the runs in sim/uneven/",
+        "line_in_ring_sigmas": 1.79,
+        "pair_wrong_at_line": 0.103,
+        "rescaled_line_pct_f": 3.438,
+        "scored": {
+          "A": [
+            "4/5",
+            "6/7",
+            "10/11",
+            "12/13",
+            "14/15"
+          ],
+          "B": [],
+          "C": [
+            "4/5",
+            "12/13",
+            "14/15"
+          ]
+        },
+        "scored_at_rescaled_line": {
+          "A": [],
+          "B": [],
+          "C": []
+        },
+        "all_scored_right_at_pct": [
+          0.237,
+          0.345,
+          0.438
+        ],
+        "all_scored_right": {
+          "A": [
+            0.998,
+            0.974,
+            0.924
+          ],
+          "C": [
+            0.973,
+            0.899,
+            0.816
+          ]
+        },
+        "all_scored_right_how": "ring mismatch only, each scored pair at the smaller of its two separations, the pair's sigma the ring's times the square root of two"
+      },
+      "why": [
+        "The line was built in August as ten ring sigmas from a 0.062",
+        "percent ring mismatch. On 19 December that figure turned out to be",
+        "0.345 percent divided by the square root of 31 by mistake, so the",
+        "line is 1.79 ring sigmas, and a pair sitting right on it would come",
+        "out the other way on about one die in ten. Moving the line to keep",
+        "its old meaning puts it at 3.438 percent, and no pair in any arm",
+        "clears that in both tables, so M1 could not be run at all.",
+        "Anything in between would be a line picked with both tables open,",
+        "which is what a frozen line is there to stop. Kept, Arm A's five",
+        "pairs all come out right on 97.4 percent of dies at 0.345 percent,",
+        "99.8 at 0.237 and 92.4 at 0.438, from mismatch alone."
+      ],
+      "gives_up": [
+        "the line no longer means what TOLERANCES.json says it means, and",
+        "the paper has to say so. A scored pair can now be wrong from",
+        "mismatch alone: at 0.438 percent there is about one chance in",
+        "thirteen that M1 on Arm A misses five of five with nothing wrong in",
+        "the layout argument. Silicon against both extractors is on top of",
+        "that and is in none of these numbers."
+      ]
+    }
+  ],
+  "not_amended": [
+    "The pairing, the bit convention, the exclusions, the two primaries and Holm over them, M1's test, the die M1 and M4 are tested on, the voltage box as the first amendment set it, the reading, the order, M4's interval, the second amendment's abstention rule and the predictions in chip/PREDICTIONS.json all stand as they are.",
+    "extraction/TOLERANCES.json is not touched, for this chip or for the Phase A targets, its scaling rule included."
+  ],
+  "still_open": [
+    "E.3, the collector that reads in the frozen order, is not written. Whatever reads the dies has to record each cell's setpoint voltage and temperature, so the nominal cell can be found in its output.",
+    "The paper's preregistration section takes this amendment up with its next revision."
+  ]
+}
