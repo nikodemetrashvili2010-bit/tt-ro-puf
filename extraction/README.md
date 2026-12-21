@@ -21,6 +21,7 @@ measured responses, no private messages. If a file isnt in
 | `library_sources.json` | the 43 sky130_fd_sc_hd views A.4 reads, pinned by URL and SHA-256 |
 | `cell_library.py`, `CELL_LIBRARY.json` | the cell library read from those views, split out on 2026-09-07 |
 | `ring_topology.py`, `RING_TOPOLOGY.json` | rings recovered from a netlist with no names, and every library hash read |
+| `response_paths.py`, `RESPONSE_PATHS.json` | which ring each counter reads for every challenge, and what each output races |
 | `inputs/` | the downloaded bytes, not committed, the manifest reproduces them |
 
 ## Running it
@@ -33,6 +34,7 @@ measured responses, no private messages. If a file isnt in
     python3 spef_census.py --json SPEF_CENSUS.json inputs/*/projects/tt_um_*
     python3 ring_topology.py --fetch-library                   # needs network
     python3 ring_topology.py --json RING_TOPOLOGY.json inputs/*/projects/tt_um_*
+    python3 response_paths.py --json RESPONSE_PATHS.json
 
     python3 check_tolerances.py                                # print the frozen numbers
     python3 check_tolerances.py --freeze-check
@@ -40,6 +42,7 @@ measured responses, no private messages. If a file isnt in
 
     python3 spef_census.py --verify-archive        # the JSONs against each other
     python3 ring_topology.py --verify-archive      # the same, for the topology
+    python3 response_paths.py --verify-archive     # and for the paths
 
     python3 fetch_inputs.py      --selftest
     python3 verify_inputs.py     --selftest
@@ -48,6 +51,7 @@ measured responses, no private messages. If a file isnt in
     python3 check_tolerances.py  --selftest
     python3 spef_census.py       --selftest
     python3 ring_topology.py     --selftest
+    python3 response_paths.py    --selftest
 
 The `--selftest` and `--verify-archive` modes need no network and run in CI.
 
@@ -66,4 +70,27 @@ The `--selftest` and `--verify-archive` modes need no network and run in CI.
 - The 43 cell views are in `library_sources.json`, since every attacker has
   the PDK anyway
 
-Nothing here compares one ring with another yet.
+## What the two TT07 PUFs really compare
+
+`response_paths.py` cuts every ring once, runs the published netlist as logic
+with the published cell views, and for all 256 challenges finds which ring
+each counter reads, what clocks it and what each output pin races. The
+author's names are only read after that, to check against the RTL. Both
+designs match their RTL exactly. Neither is the frequency race its
+datasheet describes.
+
+- `tt_um_litneet64_ro_puf`: 16 counters, 4 select bits each, and output bit i
+  races the two counters of block i. All 296 flops are clocked by `clk`, the
+  ring only reaches the counters' D logic. So a counter goes up on the clock
+  edges where its ring happens to be high. That's a sample of the ring's
+  waveform, not a count of its edges. The mux output is shared, then goes
+  through 2 to 4 more cells to each of the 16 bits, so the bits dont sample
+  the ring at the same moment and a ring edge between them gives a partial
+  step
+- `tt_um_PUF`: two counters clocked by the selected ring, 5 select bits,
+  ring i against ring i. Every counter flop's reset is active whenever
+  `rst_n` is high, so out of reset the output reads `0x00` for every
+  challenge
+
+So the first can't be predicted from ring frequencies. It needs the timing
+of those last few cells and the clock tree, and a model of the race.

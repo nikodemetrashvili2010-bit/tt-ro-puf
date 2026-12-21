@@ -172,6 +172,8 @@ jobs:
           python3 extraction/cell_library.py --verify-archive
           python3 extraction/ring_topology.py --selftest
           python3 extraction/ring_topology.py --verify-archive
+          python3 extraction/response_paths.py --selftest
+          python3 extraction/response_paths.py --verify-archive
           python3 extraction/verify_inputs.py
           python3 chip/ci_failure_report.py --selftest
           python3 chip/hash_stability.py --selftest
