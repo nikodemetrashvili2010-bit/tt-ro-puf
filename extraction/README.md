@@ -22,6 +22,9 @@ measured responses, no private messages. If a file isnt in
 | `cell_library.py`, `CELL_LIBRARY.json` | the cell library read from those views, split out on 2026-09-07 |
 | `ring_topology.py`, `RING_TOPOLOGY.json` | rings recovered from a netlist with no names, and every library hash read |
 | `response_paths.py`, `RESPONSE_PATHS.json` | which ring each counter reads for every challenge, and what each output races |
+| `library_timing.json` | the 97 sky130 timing views (tt, 25 C, 1.8 V), pinned by URL and SHA-256 |
+| `timing_model.py` | cell delays from those tables, wire delays by Elmore on the SPEF |
+| `tt07_timing.py`, `TT07_TIMING.json` | ring periods and, for every counter bit, when a ring edge and the clock arrive |
 | `inputs/` | the downloaded bytes, not committed, the manifest reproduces them |
 
 ## Running it
@@ -35,6 +38,8 @@ measured responses, no private messages. If a file isnt in
     python3 ring_topology.py --fetch-library                   # needs network
     python3 ring_topology.py --json RING_TOPOLOGY.json inputs/*/projects/tt_um_*
     python3 response_paths.py --json RESPONSE_PATHS.json
+    python3 timing_model.py --fetch                            # needs network
+    python3 tt07_timing.py --json TT07_TIMING.json
 
     python3 check_tolerances.py                                # print the frozen numbers
     python3 check_tolerances.py --freeze-check
@@ -43,6 +48,7 @@ measured responses, no private messages. If a file isnt in
     python3 spef_census.py --verify-archive        # the JSONs against each other
     python3 ring_topology.py --verify-archive      # the same, for the topology
     python3 response_paths.py --verify-archive     # and for the paths
+    python3 tt07_timing.py --verify-archive        # and for the timing
 
     python3 fetch_inputs.py      --selftest
     python3 verify_inputs.py     --selftest
@@ -52,6 +58,7 @@ measured responses, no private messages. If a file isnt in
     python3 spef_census.py       --selftest
     python3 ring_topology.py     --selftest
     python3 response_paths.py    --selftest
+    python3 timing_model.py      --selftest
 
 The `--selftest` and `--verify-archive` modes need no network and run in CI.
 
@@ -94,3 +101,20 @@ datasheet describes.
 
 So the first can't be predicted from ring frequencies. It needs the timing
 of those last few cells and the clock tree, and a model of the race.
+
+## The timing
+
+`timing_model.py` takes cell delays from the published timing tables and
+wire delays from the published SPEF, nothing else. Checked first on this
+chip's own 32 rings against the SPICE RC decks: it runs about 17% slow, but
+it ranks the rings the same way (Spearman 0.96 on Arm A, 0.91 on Arm C) and
+calls all 16 pair signs the way SPICE does.
+
+On `tt_um_litneet64_ro_puf` it gives ring periods of 0.83 to 1.19 ns. The
+path from a ring to a counter bit goes through about seven cells, a lot of
+them OR type, and those switch low much slower than high. So the ring's
+falling edge gets to the counter around 0.6 ns after its rising edge would,
+more than the whole low phase. In 3221 of the 4096 ring to bit paths the
+low phase doesnt make it, by this model, and the 16 bits of one counter
+sample the ring up to 0.92 of a period apart. Most of the time the counter
+isnt reading the ring at all. What that does to the race is the next step.

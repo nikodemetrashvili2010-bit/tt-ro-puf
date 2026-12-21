@@ -119,7 +119,7 @@ class Evaluator(object):
             for out in cell.outputs:
                 if out in pins:
                     self.driver[pins[out]] = (compiled[cell.name], pins,
-                                              out, cell)
+                                              out, cell, iname)
         for lhs, rhs in netlist.assigns:
             self.driver[lhs] = ("=", rhs)
         self.q = [self.q_net(f) for f in self.flops]
@@ -137,7 +137,7 @@ class Evaluator(object):
         outs = [pins[o] for o in cell.outputs if o in pins]
         return outs[0] if outs else None
 
-    def run(self, leaves, mask, wanted):
+    def run(self, leaves, mask, wanted, memo_out=None):
         memo = dict(leaves)
 
         def val(net):
@@ -153,7 +153,7 @@ class Evaluator(object):
             if d[0] == "=":
                 v = val(d[1])
             else:
-                order, pins, out, cell = d
+                order, pins, out, cell, _ = d
                 env = {}
                 for pin in cell.inputs:
                     if pin not in pins:
@@ -170,7 +170,10 @@ class Evaluator(object):
             memo[net] = v
             return v
 
-        return dict((n, val(n)) for n in wanted)
+        got = dict((n, val(n)) for n in wanted)
+        if memo_out is not None:
+            memo_out.update(memo)
+        return got
 
 
 def ports(challenge, mask):
@@ -284,7 +287,7 @@ def q_cone(ev, net, q_index):
         if d[0] == "=":
             stack.append(d[1])
             continue
-        _, pins, _, cell = d
+        _, pins, _, cell, _ = d
         stack.extend(pins[p] for p in cell.inputs if p in pins)
     return found
 
@@ -302,7 +305,7 @@ def trace_clock(ev, net, loop_nets, seen=None):
         if d[0] == "=":
             net = d[1]
             continue
-        _, pins, _, cell = d
+        _, pins, _, cell, _ = d
         if len(cell.inputs) != 1:
             return "logic"
         net = pins[cell.inputs[0]]

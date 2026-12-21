@@ -1,0 +1,589 @@
+{
+ "corner": "tt_025C_1v80",
+ "files": [
+  {
+   "bytes": 2753,
+   "local": "sky130_fd_sc_hd__tt_025C_1v80.lib.json",
+   "sha256": "2a662ba8d3324c982d9a0c4e90302728db9d5fed34ffda90c63400e1c08cbd7e",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/timing/sky130_fd_sc_hd__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65866,
+   "local": "sky130_fd_sc_hd__a2111o_1__tt_025C_1v80.lib.json",
+   "sha256": "46f80718b7b32d1f1f79a6ba2f3dce89e5725ac04c13eeade96690d28bfe5550",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a2111o/sky130_fd_sc_hd__a2111o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65807,
+   "local": "sky130_fd_sc_hd__a2111o_2__tt_025C_1v80.lib.json",
+   "sha256": "00e0a4e8f6bb1be9ce12f51bd7060fbe612cdb5256ea98fd9a37596bc10b7385",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a2111o/sky130_fd_sc_hd__a2111o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52155,
+   "local": "sky130_fd_sc_hd__a211o_1__tt_025C_1v80.lib.json",
+   "sha256": "9824a34a7605f53caad3ac7296ae4b7e38fc9f88dc847aa4013a50c55d82afef",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a211o/sky130_fd_sc_hd__a211o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52106,
+   "local": "sky130_fd_sc_hd__a211o_2__tt_025C_1v80.lib.json",
+   "sha256": "f2cb4a1b2c621ac72fa9e7e56409bb0ad5600c2ba7c33a1f3160d50e32427589",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a211o/sky130_fd_sc_hd__a211o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52242,
+   "local": "sky130_fd_sc_hd__a211oi_1__tt_025C_1v80.lib.json",
+   "sha256": "eb0d0ecd91fc78a11614aec8f0c0404aab96b98334c546b776f1c5e975302e85",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a211oi/sky130_fd_sc_hd__a211oi_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52245,
+   "local": "sky130_fd_sc_hd__a211oi_2__tt_025C_1v80.lib.json",
+   "sha256": "71dd6ca767b80579f953c0623ddad003e9b9f1a1af2b6bda284137a65d092b62",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a211oi/sky130_fd_sc_hd__a211oi_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39051,
+   "local": "sky130_fd_sc_hd__a21bo_2__tt_025C_1v80.lib.json",
+   "sha256": "581f5c1acdc315f006a7b38d5ebb2f987b53b97a0b1e6e2411fec4763a278544",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a21bo/sky130_fd_sc_hd__a21bo_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39065,
+   "local": "sky130_fd_sc_hd__a21o_1__tt_025C_1v80.lib.json",
+   "sha256": "2e9eb56c86901798d754d464738f66b13f12d4c07744130f8cf4842071c3a590",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a21o/sky130_fd_sc_hd__a21o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39028,
+   "local": "sky130_fd_sc_hd__a21o_2__tt_025C_1v80.lib.json",
+   "sha256": "d131b755db3fde3b5007dcbfa5badd54f0e6ebf2fa1e375342fc98bbda310efa",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a21o/sky130_fd_sc_hd__a21o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39101,
+   "local": "sky130_fd_sc_hd__a21oi_1__tt_025C_1v80.lib.json",
+   "sha256": "0fa36b16794a118581dac080a33bcd3f5f2d5c6b6efdfa421a2b857e67e41779",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a21oi/sky130_fd_sc_hd__a21oi_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65867,
+   "local": "sky130_fd_sc_hd__a221o_1__tt_025C_1v80.lib.json",
+   "sha256": "c5fa836d43775d5edb8027fd4a047e536ed03d9620a893c94f8f3303a569e73c",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a221o/sky130_fd_sc_hd__a221o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65821,
+   "local": "sky130_fd_sc_hd__a221o_2__tt_025C_1v80.lib.json",
+   "sha256": "196fb21432752ffd35e22facac78643c2264c590eea0b5ebe6d6d66d512d07f5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a221o/sky130_fd_sc_hd__a221o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52144,
+   "local": "sky130_fd_sc_hd__a22o_1__tt_025C_1v80.lib.json",
+   "sha256": "88c040ac17af5cf1acfca4820741c6c71982ca16a688b7ad0ca51b0f9caa258e",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a22o/sky130_fd_sc_hd__a22o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52111,
+   "local": "sky130_fd_sc_hd__a22o_2__tt_025C_1v80.lib.json",
+   "sha256": "a08299cbb3e7377760992ec1e5c3d4c12a0024bef059c197f366f6e7d28df718",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a22o/sky130_fd_sc_hd__a22o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65906,
+   "local": "sky130_fd_sc_hd__a311o_1__tt_025C_1v80.lib.json",
+   "sha256": "069cb15bf5d577ac35cb3ec502b4ea41765d9b022c00b83fe483c58351f62f4d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a311o/sky130_fd_sc_hd__a311o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52142,
+   "local": "sky130_fd_sc_hd__a31o_1__tt_025C_1v80.lib.json",
+   "sha256": "5188d7d47159459bbef166bbf7d73e138b364f364db971f42ff9625552851815",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a31o/sky130_fd_sc_hd__a31o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52119,
+   "local": "sky130_fd_sc_hd__a31o_2__tt_025C_1v80.lib.json",
+   "sha256": "9afb06455aa4f2c8de17a4ceb3f9815165deb1d11191993a8c1a21b3435f78d7",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a31o/sky130_fd_sc_hd__a31o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65855,
+   "local": "sky130_fd_sc_hd__a32o_2__tt_025C_1v80.lib.json",
+   "sha256": "f519d37d0ccf863ca1d5cb78b05e3d5491c6e8f8c8eaf35b969f46c7d8860c01",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a32o/sky130_fd_sc_hd__a32o_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65878,
+   "local": "sky130_fd_sc_hd__a41o_1__tt_025C_1v80.lib.json",
+   "sha256": "688a38432b06fa9140c8050dc4929187cabca24bf4b9874fb28cb5192e73d854",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/a41o/sky130_fd_sc_hd__a41o_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26221,
+   "local": "sky130_fd_sc_hd__and2_1__tt_025C_1v80.lib.json",
+   "sha256": "1d05a8f751e2fb1030ac056989936f1c4b1e73c4cd7e43060433e64383773e03",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and2/sky130_fd_sc_hd__and2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26229,
+   "local": "sky130_fd_sc_hd__and2_2__tt_025C_1v80.lib.json",
+   "sha256": "85729ae87c2b4c2b8b091d3f5a800268cbb39fc16ce713b91a5bb3f17d248c47",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and2/sky130_fd_sc_hd__and2_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26255,
+   "local": "sky130_fd_sc_hd__and2b_1__tt_025C_1v80.lib.json",
+   "sha256": "5cd588fa96c048dd97440e806a86ce1ee7b53f559593cfa5a38607b06b3a8fbe",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and2b/sky130_fd_sc_hd__and2b_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26229,
+   "local": "sky130_fd_sc_hd__and2b_2__tt_025C_1v80.lib.json",
+   "sha256": "9a952c0b44c55693a14d74606a64168c70eb4739cd91e46003c935c5b148538b",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and2b/sky130_fd_sc_hd__and2b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39032,
+   "local": "sky130_fd_sc_hd__and3_1__tt_025C_1v80.lib.json",
+   "sha256": "bc297d1d9418b69698995a4fe4d549e1d2d547e5304f7ed36d5ffdf29acfa78f",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and3/sky130_fd_sc_hd__and3_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 38970,
+   "local": "sky130_fd_sc_hd__and3_2__tt_025C_1v80.lib.json",
+   "sha256": "ef6f03639e813eaa2e48451e6b1e8f7ff4a055ac271c2346b71b2a9b61cd2367",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and3/sky130_fd_sc_hd__and3_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39044,
+   "local": "sky130_fd_sc_hd__and3b_1__tt_025C_1v80.lib.json",
+   "sha256": "41bb88d4d64a362c6e99ca721e7162546a5dcb01d7daa67a3c3ddda304fa8139",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and3b/sky130_fd_sc_hd__and3b_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39030,
+   "local": "sky130_fd_sc_hd__and3b_2__tt_025C_1v80.lib.json",
+   "sha256": "ac5693d774ae0fef56a9860b7615d4da1d62951c9a2b2b7e0e09015e98f73d96",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and3b/sky130_fd_sc_hd__and3b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52097,
+   "local": "sky130_fd_sc_hd__and4_1__tt_025C_1v80.lib.json",
+   "sha256": "3f459800c51f8c30aa17a1c3ebfff5728d51fe95711f9fdeb3679cd52997ef61",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4/sky130_fd_sc_hd__and4_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52059,
+   "local": "sky130_fd_sc_hd__and4_2__tt_025C_1v80.lib.json",
+   "sha256": "e9486595982cd066dedfb660c523e87b78c3157a820ffa923048f5d901e15763",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4/sky130_fd_sc_hd__and4_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52025,
+   "local": "sky130_fd_sc_hd__and4_4__tt_025C_1v80.lib.json",
+   "sha256": "d7f5d0161337fc3492b2832805a550a2a5e401908d47ae2d77b8ef5a649b8e63",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4/sky130_fd_sc_hd__and4_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52117,
+   "local": "sky130_fd_sc_hd__and4b_1__tt_025C_1v80.lib.json",
+   "sha256": "b3903b7b59fc373993f0742328a60cc128d6701c0d4d612eb23fc4c8b803c16e",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4b/sky130_fd_sc_hd__and4b_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52107,
+   "local": "sky130_fd_sc_hd__and4b_2__tt_025C_1v80.lib.json",
+   "sha256": "e43d61476494f2b700f10e2bf291535e7bc2f93e9938e67f08163ec11dedd5c2",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4b/sky130_fd_sc_hd__and4b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52027,
+   "local": "sky130_fd_sc_hd__and4b_4__tt_025C_1v80.lib.json",
+   "sha256": "d7ca3dde058825af6ef582a9eacfe7f33745ea8d83e9a2b3fe5c2a120b1769b5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4b/sky130_fd_sc_hd__and4b_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52146,
+   "local": "sky130_fd_sc_hd__and4bb_1__tt_025C_1v80.lib.json",
+   "sha256": "599a408fc7c05ec09ee9a28820bd2f3a29c6784f53da0654068ab648a491f062",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4bb/sky130_fd_sc_hd__and4bb_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52044,
+   "local": "sky130_fd_sc_hd__and4bb_4__tt_025C_1v80.lib.json",
+   "sha256": "a6d323fe1fa623eadcefabea251c6ded7b5336f0a47e887d518ee577c730be59",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/and4bb/sky130_fd_sc_hd__and4bb_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11731,
+   "local": "sky130_fd_sc_hd__buf_1__tt_025C_1v80.lib.json",
+   "sha256": "c249d8d1920e114ee43b263058517be0e35c3db192732723aa2bee747442b1eb",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/buf/sky130_fd_sc_hd__buf_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11710,
+   "local": "sky130_fd_sc_hd__buf_2__tt_025C_1v80.lib.json",
+   "sha256": "af5e5aa22f7bd18ec812dec6f023bdecf60ef8a9e64c6d919e12ec24d7f740ab",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/buf/sky130_fd_sc_hd__buf_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11690,
+   "local": "sky130_fd_sc_hd__buf_4__tt_025C_1v80.lib.json",
+   "sha256": "5f3f53b901e517be3a6405cebe2480b9d3efa8c81282d686cf187f5ab5641e7a",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/buf/sky130_fd_sc_hd__buf_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11721,
+   "local": "sky130_fd_sc_hd__clkbuf_1__tt_025C_1v80.lib.json",
+   "sha256": "148c737a3793ea0fe88c2914bd0769238894a2bf895c391b9f006af53710edc5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkbuf/sky130_fd_sc_hd__clkbuf_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11701,
+   "local": "sky130_fd_sc_hd__clkbuf_16__tt_025C_1v80.lib.json",
+   "sha256": "2cba8cff3fedde89f20e2bdd142dfa9c0e1c6c92ab5d94d6a0a4dd1a3b810d9d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkbuf/sky130_fd_sc_hd__clkbuf_16__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11714,
+   "local": "sky130_fd_sc_hd__clkbuf_2__tt_025C_1v80.lib.json",
+   "sha256": "af5e6680c01f9086654e667ddb159962c4a15d596fc9c8b9aee57300e03b1c82",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkbuf/sky130_fd_sc_hd__clkbuf_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11717,
+   "local": "sky130_fd_sc_hd__clkbuf_4__tt_025C_1v80.lib.json",
+   "sha256": "2f832a491b793db514c1a0c07863bfd875e0b8fbc75188bc2e4e35cb5d811c8b",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkbuf/sky130_fd_sc_hd__clkbuf_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11711,
+   "local": "sky130_fd_sc_hd__clkbuf_8__tt_025C_1v80.lib.json",
+   "sha256": "006168a37e2bb52c09373eea448de63f9b1ce109ba75fed2f7d5305bbad2cd15",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkbuf/sky130_fd_sc_hd__clkbuf_8__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11712,
+   "local": "sky130_fd_sc_hd__clkdlybuf4s25_1__tt_025C_1v80.lib.json",
+   "sha256": "7400eddbe8340188c31b189f0da1f2c6978cddc71b2bb4c6e7cc00599d747ba6",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/clkdlybuf4s25/sky130_fd_sc_hd__clkdlybuf4s25_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 1016,
+   "local": "sky130_fd_sc_hd__conb_1__tt_025C_1v80.lib.json",
+   "sha256": "aa20b6906de4ff373fbef7dcca2841de9b285c5f85a26d5dcf72b7657b487355",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/conb/sky130_fd_sc_hd__conb_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 27720,
+   "local": "sky130_fd_sc_hd__dfrtp_1__tt_025C_1v80.lib.json",
+   "sha256": "e9d2194211b7a87db3a68df420f937fb200c6423fb0885477e758a52a3ac50bf",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/dfrtp/sky130_fd_sc_hd__dfrtp_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 27700,
+   "local": "sky130_fd_sc_hd__dfrtp_2__tt_025C_1v80.lib.json",
+   "sha256": "0117ea879413a6e54557bca99329badd98d53e9737bf4696e419d7ecdd4c0392",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/dfrtp/sky130_fd_sc_hd__dfrtp_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 17318,
+   "local": "sky130_fd_sc_hd__dfxtp_1__tt_025C_1v80.lib.json",
+   "sha256": "6f7793786ce917e03b70c2420e6ca202f42a361f9d453739f71fba44832e1b7f",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/dfxtp/sky130_fd_sc_hd__dfxtp_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11702,
+   "local": "sky130_fd_sc_hd__dlygate4sd3_1__tt_025C_1v80.lib.json",
+   "sha256": "1ce4ac67c54bec5c2fe6613bbac53aeba394fa79f90638056e183072b6e085af",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/dlygate4sd3/sky130_fd_sc_hd__dlygate4sd3_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11743,
+   "local": "sky130_fd_sc_hd__inv_1__tt_025C_1v80.lib.json",
+   "sha256": "2ebd0770e6de56dd67ce2c46c3d242be923778492c2ab814dfd3741445f8f86d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/inv/sky130_fd_sc_hd__inv_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 11731,
+   "local": "sky130_fd_sc_hd__inv_2__tt_025C_1v80.lib.json",
+   "sha256": "0eeabd4d8ae917d08912b0bc7544072f8799b3670282a1bb1a5861b9c3eca1e5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/inv/sky130_fd_sc_hd__inv_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 46669,
+   "local": "sky130_fd_sc_hd__mux2_1__tt_025C_1v80.lib.json",
+   "sha256": "452552ffde3b971638d0bed88c9f84e5d81e9e6bd1632e5b216dc375608a6dcf",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/mux2/sky130_fd_sc_hd__mux2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26273,
+   "local": "sky130_fd_sc_hd__nand2_1__tt_025C_1v80.lib.json",
+   "sha256": "711e6d445b53abceb2cf126022d6cc4892fc670cb49bbf3ee1bd9319b18dd632",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand2/sky130_fd_sc_hd__nand2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26232,
+   "local": "sky130_fd_sc_hd__nand2_2__tt_025C_1v80.lib.json",
+   "sha256": "e764ecc4dbdd62e5e27c25638b706e940b1127b2d623a94b8db6b57c24ac91d0",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand2/sky130_fd_sc_hd__nand2_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26243,
+   "local": "sky130_fd_sc_hd__nand2b_2__tt_025C_1v80.lib.json",
+   "sha256": "a0ca8db56e2aedb94664caf5775beca9ed61e0f3fba8d923f9ece829174c1d18",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand2b/sky130_fd_sc_hd__nand2b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39062,
+   "local": "sky130_fd_sc_hd__nand3_1__tt_025C_1v80.lib.json",
+   "sha256": "ee7f151d986b7e4d0e6df64b8ba8971042f8995d455a7dde32938ed0000a34a2",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand3/sky130_fd_sc_hd__nand3_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39023,
+   "local": "sky130_fd_sc_hd__nand3_2__tt_025C_1v80.lib.json",
+   "sha256": "09b8b8b31c356f0d8277e425015649da7a4d8dd4cbdf88c5b5f0f703eaac7be7",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand3/sky130_fd_sc_hd__nand3_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52171,
+   "local": "sky130_fd_sc_hd__nand4_1__tt_025C_1v80.lib.json",
+   "sha256": "2c8510665f323f5783912370841a9763d5ed7c6630fb4c85c60eceeb0aa73b61",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand4/sky130_fd_sc_hd__nand4_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52091,
+   "local": "sky130_fd_sc_hd__nand4_2__tt_025C_1v80.lib.json",
+   "sha256": "f3acf5ef3e7465087d66955828a482cdf66e9006384a2578195f1ca755b4b4f8",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nand4/sky130_fd_sc_hd__nand4_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26266,
+   "local": "sky130_fd_sc_hd__nor2_1__tt_025C_1v80.lib.json",
+   "sha256": "c70e31a5d9337fe89ffe81b26e4ad417f686db4ba5cb72bb6006ee0f9f861750",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor2/sky130_fd_sc_hd__nor2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26281,
+   "local": "sky130_fd_sc_hd__nor2_2__tt_025C_1v80.lib.json",
+   "sha256": "db933aa7bc657b00b891b97af92c38b31787dc0580ac4e7484b2ef8f9311be8b",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor2/sky130_fd_sc_hd__nor2_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39081,
+   "local": "sky130_fd_sc_hd__nor3_2__tt_025C_1v80.lib.json",
+   "sha256": "29cfa2539d65c46c8d85869ac68853b1e5459ef1d35cfeca65a5228275c6443d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor3/sky130_fd_sc_hd__nor3_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52198,
+   "local": "sky130_fd_sc_hd__nor4_1__tt_025C_1v80.lib.json",
+   "sha256": "277a90a2f74f037bad31a4df354b91a45342ce26c4239ab0c93a606f7794e2ae",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor4/sky130_fd_sc_hd__nor4_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52136,
+   "local": "sky130_fd_sc_hd__nor4b_1__tt_025C_1v80.lib.json",
+   "sha256": "4cc12096b08da65a168dba6e3611c3b76c0564b824ca167bc3b9b59d7be80821",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor4b/sky130_fd_sc_hd__nor4b_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52109,
+   "local": "sky130_fd_sc_hd__nor4b_2__tt_025C_1v80.lib.json",
+   "sha256": "c83ff86e13943383257be8a684b054a38b4f12554615e194778feebff1590abd",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor4b/sky130_fd_sc_hd__nor4b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52104,
+   "local": "sky130_fd_sc_hd__nor4b_4__tt_025C_1v80.lib.json",
+   "sha256": "9388a65dd4eb5621ffbfa17e2ca48fce94e2c529ec0997febad94160bc8ff8d0",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/nor4b/sky130_fd_sc_hd__nor4b_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65840,
+   "local": "sky130_fd_sc_hd__o2111a_2__tt_025C_1v80.lib.json",
+   "sha256": "c85c702fefae16a06625cb19880f83dcbfaf21db48a8ab598b184244d0ff8258",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o2111a/sky130_fd_sc_hd__o2111a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65961,
+   "local": "sky130_fd_sc_hd__o2111ai_2__tt_025C_1v80.lib.json",
+   "sha256": "9bfcf3552eefef7a61f9ac71d4781362ee3575d1ed0fb4d704b7903ed67f6169",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o2111ai/sky130_fd_sc_hd__o2111ai_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52131,
+   "local": "sky130_fd_sc_hd__o211a_1__tt_025C_1v80.lib.json",
+   "sha256": "305fdfa2d1bdb77d51978f810f598c6ef5f9d199de9baf1b71110692dc031712",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o211a/sky130_fd_sc_hd__o211a_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52143,
+   "local": "sky130_fd_sc_hd__o211a_2__tt_025C_1v80.lib.json",
+   "sha256": "2ee0e8dbcc3936d061999dbc2f2506e3443a13c9cc97c5d841f3b2b83bfab52d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o211a/sky130_fd_sc_hd__o211a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39002,
+   "local": "sky130_fd_sc_hd__o21a_2__tt_025C_1v80.lib.json",
+   "sha256": "fba96582a1ff9bebc1649810063a6165a3bf298f17e55053ba18638ef66abdc5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o21a/sky130_fd_sc_hd__o21a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39033,
+   "local": "sky130_fd_sc_hd__o21ai_2__tt_025C_1v80.lib.json",
+   "sha256": "fd767bae48875352468d0fed43aaf795cf7b77f69aafee2d20bbac3f901298f6",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o21ai/sky130_fd_sc_hd__o21ai_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39098,
+   "local": "sky130_fd_sc_hd__o21ba_1__tt_025C_1v80.lib.json",
+   "sha256": "08dabd3b23eeb6d68ceed5ccd4fb016de5991493459c1d078d4051e4cb1cc2ba",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o21ba/sky130_fd_sc_hd__o21ba_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39073,
+   "local": "sky130_fd_sc_hd__o21ba_2__tt_025C_1v80.lib.json",
+   "sha256": "e85accb8e0bfba889ee2fa449e71c72f040d5b9dc3153c62bbfeff2043d98b4a",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o21ba/sky130_fd_sc_hd__o21ba_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39088,
+   "local": "sky130_fd_sc_hd__o21bai_1__tt_025C_1v80.lib.json",
+   "sha256": "7b89cf97dc23fe1b8e1381eb79c718202ffc70ca9e77276b8957c68e91806002",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o21bai/sky130_fd_sc_hd__o21bai_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65893,
+   "local": "sky130_fd_sc_hd__o221a_1__tt_025C_1v80.lib.json",
+   "sha256": "a82a4cdc4f9a4fbcb78c9c80867a46351fb73be2744f324ecb258746e866aee5",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o221a/sky130_fd_sc_hd__o221a_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65853,
+   "local": "sky130_fd_sc_hd__o221a_2__tt_025C_1v80.lib.json",
+   "sha256": "c1d3a752c171b9976417b63674038c09e6848287b431c68aa7c189358a90a1c6",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o221a/sky130_fd_sc_hd__o221a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52119,
+   "local": "sky130_fd_sc_hd__o22a_2__tt_025C_1v80.lib.json",
+   "sha256": "4af7ed35f1e2755a888acfd03a4abe2ed3528ceb55b11225f340bacabf643f2c",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o22a/sky130_fd_sc_hd__o22a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52201,
+   "local": "sky130_fd_sc_hd__o2bb2a_2__tt_025C_1v80.lib.json",
+   "sha256": "b147367aebd26065a4990cec2c2549f4bd43591717d41e2ed6c87a264042ef89",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o2bb2a/sky130_fd_sc_hd__o2bb2a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52181,
+   "local": "sky130_fd_sc_hd__o31ai_2__tt_025C_1v80.lib.json",
+   "sha256": "9d665e99c93a2b5a1d3accc4596f40dafa9b00a56a406bd90a30905676f17207",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o31ai/sky130_fd_sc_hd__o31ai_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65866,
+   "local": "sky130_fd_sc_hd__o32a_2__tt_025C_1v80.lib.json",
+   "sha256": "264a5df070e6c8e5b913c3f4e608eb7b270d3c31723c58eec4cad67e6cd8bf55",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o32a/sky130_fd_sc_hd__o32a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 65849,
+   "local": "sky130_fd_sc_hd__o41a_2__tt_025C_1v80.lib.json",
+   "sha256": "1abcade052c874c12414b0dd59d8c9127018f5a65d0d8769f8efe3672a2cc91c",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/o41a/sky130_fd_sc_hd__o41a_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26248,
+   "local": "sky130_fd_sc_hd__or2_1__tt_025C_1v80.lib.json",
+   "sha256": "aa222387bc482e6f559e66d2fcf037b695a284fd82d24c93ee81f6bf88784b6d",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or2/sky130_fd_sc_hd__or2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 26210,
+   "local": "sky130_fd_sc_hd__or2_2__tt_025C_1v80.lib.json",
+   "sha256": "a6f0879a38ae589aaaef2e6d6c550e1a241c530ab28c9f23ce2179739964a262",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or2/sky130_fd_sc_hd__or2_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39011,
+   "local": "sky130_fd_sc_hd__or3_1__tt_025C_1v80.lib.json",
+   "sha256": "464783ad1ef30672c3dca0de4f00f9a1967149a900fb3fa71ddc6c47751dac85",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or3/sky130_fd_sc_hd__or3_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 38991,
+   "local": "sky130_fd_sc_hd__or3_2__tt_025C_1v80.lib.json",
+   "sha256": "3a27f514fcd0085195cd5a608bcd1d1be21f4e844592cf54978bf42c62919fb3",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or3/sky130_fd_sc_hd__or3_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39012,
+   "local": "sky130_fd_sc_hd__or3_4__tt_025C_1v80.lib.json",
+   "sha256": "711dbfe17c5676d00e5d0cfcf8589e0fb3dae5190a080b5ba9c7ea1ea0371164",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or3/sky130_fd_sc_hd__or3_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39016,
+   "local": "sky130_fd_sc_hd__or3b_2__tt_025C_1v80.lib.json",
+   "sha256": "17fd237d03e5437df38d91195a5f74a5475444c8984042ac73c00ddea4d36ede",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or3b/sky130_fd_sc_hd__or3b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52095,
+   "local": "sky130_fd_sc_hd__or4_1__tt_025C_1v80.lib.json",
+   "sha256": "31a93d1cd2e012b05efd841ac817829f50f1fb8ff00e7852e374935de534ccb2",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or4/sky130_fd_sc_hd__or4_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52083,
+   "local": "sky130_fd_sc_hd__or4_2__tt_025C_1v80.lib.json",
+   "sha256": "05a8464eb81af240a87624f57693d72a11a1ca438e6bd772f9d7ee0c68c97e9a",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or4/sky130_fd_sc_hd__or4_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52043,
+   "local": "sky130_fd_sc_hd__or4_4__tt_025C_1v80.lib.json",
+   "sha256": "f5ccc40335fb44be8e1773e25dd0b2277e049d16d5f108319e47197d77211358",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or4/sky130_fd_sc_hd__or4_4__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 52082,
+   "local": "sky130_fd_sc_hd__or4b_2__tt_025C_1v80.lib.json",
+   "sha256": "1a64b08d438708829042e796413a3c1578ec11213b9ea5b15ee9bdb757ad5e99",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/or4b/sky130_fd_sc_hd__or4b_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39882,
+   "local": "sky130_fd_sc_hd__xnor2_1__tt_025C_1v80.lib.json",
+   "sha256": "dd591141e588749df3cb03fe469463cbeabfa1e9a47e2eb33cc2c7642ba551b6",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/xnor2/sky130_fd_sc_hd__xnor2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39837,
+   "local": "sky130_fd_sc_hd__xnor2_2__tt_025C_1v80.lib.json",
+   "sha256": "9e15c95477c49919cc0dbf7abaed10ed887ddf2ea49973d5e4322d3c451a4e1e",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/xnor2/sky130_fd_sc_hd__xnor2_2__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39919,
+   "local": "sky130_fd_sc_hd__xor2_1__tt_025C_1v80.lib.json",
+   "sha256": "9f6bf47336f68a76abbc5297ab0a3988611727663ca9f4166ac250264729f09f",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/xor2/sky130_fd_sc_hd__xor2_1__tt_025C_1v80.lib.json"
+  },
+  {
+   "bytes": 39916,
+   "local": "sky130_fd_sc_hd__xor2_2__tt_025C_1v80.lib.json",
+   "sha256": "e5067e271bf596c3944f6d1c222f4942c069f929623086093eafaa0f5c5ab1e7",
+   "url": "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/ac7fb61f06e6470b94e8afdf7c25268f62fbd7b1/cells/xor2/sky130_fd_sc_hd__xor2_2__tt_025C_1v80.lib.json"
+  }
+ ],
+ "retrieved_utc": "2026-12-21T15:21:32Z",
+ "schema": "phaseA-library-timing/1"
+}
