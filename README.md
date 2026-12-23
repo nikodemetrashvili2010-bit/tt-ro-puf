@@ -85,12 +85,13 @@ Only the Python standard library is needed. The SPICE side is in
     dualarm/     build_armc is the chip, build_current the baseline
     macro/       the Arm B macro
     sim/         SPICE decks, logs, analysis
-    extraction/  two older Tiny Tapeout PUFs read from their public files
+    extraction/  two PUFs on Tiny Tapeout TT07, read from their public files
     firmware/    scripts for measuring the chips
     docs/        paper, datasheet, notes
 
 More: [paper](docs/paper/SILICON_paper.pdf), [signoff](SIGNOFF.md),
-[predictions](chip/PREDICTIONS.json), [docs](docs/README.md).
+[predictions](chip/PREDICTIONS.json), [TT07 predictions](extraction/README.md),
+[docs](docs/README.md).
 
 Apache 2.0, see [LICENSE](LICENSE). To cite it use
 [CITATION.cff](CITATION.cff).

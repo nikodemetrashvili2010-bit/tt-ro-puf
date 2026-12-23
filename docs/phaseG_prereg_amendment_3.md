@@ -76,23 +76,8 @@ these numbers.
 
 ## What the gate checks
 
-`preregister.py --amendment` runs seven more after the first two
-amendments' fifteen:
-
-    D01  records the frozen file, both amendments and the archive by hash
-    D02  says it is not a preregistration, no die read when written
-    D03  every quote is what the files say
-    D04  dated after the second amendment and before silicon, with who,
-         what, why and what it gives up
-    D05  the nominal cell is the middle of the amended box, with every
-         safe window and every repeat
-    D06  the line and every number given for it, worked again from the
-         second amendment's tables and TOLERANCES.json
-    D07  M2's shuffles and seed are named, and the text says the same
-
-Eleven planted faults in `--selftest`, each trips its own check and nothing
-else. `chip/RELEASE_MANIFEST.json` was regenerated, since `preregister.py`
-and `release_manifest.py` changed.
+`preregister.py --amendment` checks the hashes, the quotes, the dates, the
+nominal cell, the line and its tables, and M2's shuffles (D01 to D07).
 
 ## Still open
 

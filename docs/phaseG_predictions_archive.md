@@ -116,6 +116,9 @@ them.
 
 ## Found on the way: M1 names no cell
 
+Settled on 21 December by the [third amendment](phaseG_prereg_amendment_3.md):
+1.80 V, 25 C, the three safe windows together.
+
 Writing the voltage and temperature line of the archive, I had put that the
 preregistration scores each pair at the nominal cell. It does not. M1's
 definition is "the number whose measured sign matches the sign predicted",
@@ -143,8 +146,7 @@ such as Zenodo or OSF". The route that needs nothing new installed:
 1. push, so the commit holding `chip/PREDICTIONS.json` is on GitHub
 2. on zenodo.org, Log in with GitHub and authorise it, open the GitHub page
    in Zenodo, and switch `tt-ro-puf` on
-3. on GitHub, make a release on that commit. A tag name like
-   `predictions-2026-10` will do
+3. on GitHub, make a release, tag `v1.0.0`
 4. Zenodo copies the whole repository at the release and gives it a DOI
 
 The DOI goes into the vault and the README in a later commit. Never into
@@ -173,7 +175,6 @@ archive says the second thing only.
 ## Not settled
 
 - the deposit, which I still have to make
-- M1's cell and the nominal cell's window, before the first die
 - whether SKY 26d fills inside the tile. All three of Arm C's scored pairs
   depend on the answer, and none of Arm A's five
 - the TT07 predictions for Phase B are a different archive with a different

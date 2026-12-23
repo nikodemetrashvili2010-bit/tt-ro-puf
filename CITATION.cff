@@ -7,14 +7,16 @@ authors:
   - family-names: Demetrashvili
     given-names: Nikoloz
 version: 1.0.0
-date-released: "2026-08-11"
+date-released: "2026-12-23"
 repository-code: "https://github.com/nikodemetrashvili2010-bit/tt-ro-puf"
 url: "https://github.com/nikodemetrashvili2010-bit/tt-ro-puf"
 abstract: >-
-  Open SKY130 pre-silicon study of how much of a ring-oscillator PUF response
-  is fixed by the automated layout and therefore readable from the public
-  design database, with a matched-macro comparison arm on the same die and a
-  planned multi-chip validation protocol.
+  How many response bits of a SKY130 ring-oscillator PUF can be read from its
+  public layout files before the chip is made. The chip is on Tiny Tapeout
+  TTSKY26d and has sixteen rings placed by the flow, sixteen copies of one
+  hardened macro, and sixteen placed by hand. Also has frozen predictions for
+  this chip and for the two ring-oscillator PUFs on Tiny Tapeout TT07, written
+  before reading any of the chips. Everything here is simulation so far.
 keywords:
   - ring oscillator
   - physical unclonable function
