@@ -16,5 +16,5 @@ JSON in `chip/` and `extraction/`, CI checks the hashes:
 - [phaseG_predictions_archive.md](phaseG_predictions_archive.md): the
   predicted bits
 - [phaseA_tolerances.md](phaseA_tolerances.md): when a pair is too close to
-  score. Uses the old 0.062% mismatch, see section 9 of the paper
+  score. Uses the old 0.062% mismatch, amendment 3 says why it stays
 - [phaseE_g2_decision.md](phaseE_g2_decision.md): how the third arm was picked

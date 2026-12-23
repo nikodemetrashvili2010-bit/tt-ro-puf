@@ -1,86 +1,43 @@
-# Amending G.4 a third time, before any die
+# Amendment 3, 21 December 2026
 
-21 December 2026. `chip/PREREG_AMENDMENT_3.json` is the record and
-`chip/preregister.py --amendment` checks it. This is the reasoning.
+`chip/PREREG_AMENDMENT_3.json` is the record and `chip/preregister.py
+--amendment` checks it. The frozen file, the first two amendments and the
+predictions are not changed. This is not a preregistration and must not be
+cited as one. No die existed.
 
-## What it is
+**The nominal cell.** M2 and M4 are read "at the nominal cell", which was never
+defined, and M1 named no cell. It is 1.80 V and 25 C with the 256, 512 and 2048
+windows together, 60 readings a ring. A ring's frequency is its summed counts
+over its summed gate time, so the 2048 window carries about 73% of the weight.
+M1, M2 and M4 use the same sixteen values an arm. M3 looks at every cell. A tie
+counts as a miss. The cost is that M1 isn't tested at the corners.
 
-It changes no byte of `chip/PREREGISTRATION.json`, of the two amendments
-before it, or of `chip/PREDICTIONS.json`. It records all four by SHA-256 and
-quotes what it amends. Like the other two it says on its face that it is not
-a preregistration and must never be cited as one. No die has been read and
-none exists yet.
+**M2's shuffles.** 100000, from `random.Random(20261221)`, one-sided, dies in
+the order they were read.
 
-Four things decided, one kept as it was.
+**M4's secondary** gets no interval, since it decides nothing.
 
-## The nominal cell
-
-M2 and M4 are read "at the nominal cell" and nothing defines it. M1 doesn't
-name a cell at all. I found that on 26 October writing the predictions
-archive and it stayed open until now.
-
-The nominal cell is 1.80 V and 25 C, with the three safe windows, 256, 512
-and 2048 cycles, read together. That's 60 readings a ring. A ring's value is
-its counts summed over all 60, over the gate time summed over the same
-readings. So it is the mean frequency over all the time the ring was
-counted, and the 2048 window carries about 73% of the weight, the 256 window
-the least, which is where the one count a stop can cost hurts most.
-
-M1's measured sign is the sign of f_a minus f_b from those values. M2 and M4
-use the same sixteen values an arm. M3 looks at each cell on its own and uses
-the same sum over that cell's 20 readings. A pair that comes out exactly
-equal counts as a miss, so a tie can never help the claim.
-
-The cost: M1 isn't tested at the corners. M3 is all the corners get.
-
-## M2's shuffles, and the M4 secondary
-
-The first amendment picked M2's test and left the count and the seed. Now:
-100000 shuffles from `random.Random(20261221)`, each die's sixteen ring
-labels shuffled in the order the dies were read, one-sided. 100000 is what
-M4 uses.
-
-The M4 secondary, Arm C's spread inside its two halves, gets no interval. It
-decides nothing, and an interval beside it would read like a test.
-
-## The line stays
-
-The abstention line is 0.6179% of the arm's mean. It was built in August as
-ten ring sigmas from a 0.062% ring mismatch, and on 19 December that number
-turned out 5.6 times too small (paper, section 5.6). At 0.345% a ring the
-line is 1.79 ring sigmas.
+**The line stays at 0.6179%.** It was built in August as ten ring sigmas from a
+0.062% mismatch. That turned out 5.6 times too small (paper, section 5.6), so
+at 0.345% the line is 1.79 sigmas.
 
     line       what it is                     pairs scored, A / B / C
     0.6179%    as frozen                      5 / 0 / 3
-    3.438%     rescaled to ten sigmas again   0 / 0 / 0
+    3.438%     rescaled to ten sigmas         0 / 0 / 0
 
-Rescaled, no pair in any arm clears it in both tables, so M1 couldn't be run
-at all. Anything in between would be a line picked with both tables open,
-which is what freezing it was meant to stop. So it stays, and
-`extraction/TOLERANCES.json` isn't touched, for this chip or for the Phase A
-targets.
-
-What keeping it costs, from mismatch alone, each scored pair taken at the
-smaller of its two separations:
+Rescaled, nothing can be scored. Anything in between would be a line picked
+after seeing the tables. Keeping it means mismatch alone can break the test,
+even if the layout argument is right:
 
     ring mismatch   Arm A, all 5 right   Arm C, all 3 right
     0.237%          0.998                0.973
     0.345%          0.974                0.899
     0.438%          0.924                0.816
 
-At the top of the range that's about one chance in thirteen that M1 on Arm A
-misses five of five with nothing wrong in the layout argument. A pair sitting
-right on the line would come out the other way on about one die in ten.
-Silicon against both extractors comes on top of this and isn't in any of
-these numbers.
+So at worst about one chance in thirteen for Arm A. A pair right on the line
+comes out the other way on about one die in ten. Extraction error comes on top
+and is not in these numbers.
 
-## What the gate checks
-
-`preregister.py --amendment` checks the hashes, the quotes, the dates, the
-nominal cell, the line and its tables, and M2's shuffles (D01 to D07).
-
-## Still open
-
-E.3, whatever reads the dies, isn't written. It has to record each cell's
-setpoint voltage and temperature, or the nominal cell can't be found in its
-output. Section 9 of the paper takes this up with its next revision.
+**Still open.** The script that collects the readings isn't written. It has to
+record the voltage and temperature that were set, or the nominal cell can't be
+found.

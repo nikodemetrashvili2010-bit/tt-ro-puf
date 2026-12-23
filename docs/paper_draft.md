@@ -2,290 +2,202 @@
 
 **Nikoloz Demetrashvili** · Student researcher · Georgia
 
-Draft, 19 December 2026
-
-Two builds appear in this paper. The *release build* is the three-arm chip
-on the TTSKY26d shuttle. The *baseline* is an earlier two-arm build that most
-of the side experiments were run on. Each number says which one it is from.
+Draft, 23 December 2026
 
 ---
 
 ## Abstract
 
-A ring-oscillator PUF turns manufacturing variation into a device secret. An
-automated ASIC flow adds a second difference between the oscillators, the
-wire load each one gets from the router. That one is the same on every die,
-and on an open shuttle the files that describe it are public. This paper
-asks how many response bits those files already decide.
-
-The chip has 48 ring oscillators in three arms of sixteen. Each arm gives
-eight bits. With 0.345% random mismatch per ring, a reader who has only the
-public files calls 7.39 of the 8 bits of Arm A, which the flow placed and
-routed, where guessing calls 4. Arm C was placed by hand from one template
-and routed by the flow. Its frequency spread is 2.19% against 5.88% for Arm
-A, but a reader still calls 7.23. Arm B is one hardened macro used sixteen
-times, and there a reader gets 4.01.
-
-Two cheaper fixes were tried on the baseline, where a reader calls 7.21.
-Comparing rings of similar speed brings it down to 5.38. Subtracting the
-layout term predicted from the extraction brings it down to 5.09. Both work
-on the counts after they are read, so this chip can test them.
-
-Everything here is simulation of one design. The chips are due in mid 2027
-and can prove it wrong.
+A ring-oscillator PUF takes its secret from manufacturing variation. An
+automated ASIC flow also gives every oscillator different wires. That
+difference is the same on every die, and on an open shuttle the files that
+describe it are public. This paper asks how many response bits those files
+already decide. The chip has 48 oscillators in three arms of sixteen, eight
+bits an arm. With 0.345% random mismatch per ring, a reader of the public
+files calls 7.39 of the 8 bits of Arm A, which the flow placed and routed.
+Guessing calls 4. Placing the rings by hand from one template (Arm C) cuts the
+frequency spread from 5.88% to 2.19%, but a reader still calls 7.23. Sixteen
+copies of one hardened macro (Arm B) bring it to 4.01. On an earlier build,
+pairing rings of similar speed takes a reader from 7.21 to 5.38, and
+subtracting the predicted layout term takes it to 5.09. All of this is
+simulation of one design. The chips are due in mid 2027.
 
 ## 1. Introduction
 
 An RO-PUF compares the frequencies of identical ring oscillators and turns
-each comparison into a bit [1]. It is secure only if those frequencies come
-from manufacturing variation, which nobody can read off a drawing.
+each comparison into a bit [1]. It is secure only if the differences come from
+manufacturing.
 
-Place and route weakens that. The tool gives each oscillator its own wires,
-so rings that are identical in the source leave the flow with different
-loads. Every die from that mask gets the same pattern, and the extraction
-file lists it net by net. In a closed flow that file stays inside the
-company. This design goes to a TinyTapeout shuttle, so its GDS, netlist and
+Place and route adds another difference. Each oscillator gets its own wires,
+so each one has a different load. Every die from the same mask repeats that
+pattern, and the extraction file lists it net by net. In a closed flow the
+file stays inside the company. On a TinyTapeout shuttle the GDS, netlist and
 SPEF are public.
 
-That an automated flow adds a systematic term is known [2]. The question
-here is how much of the response someone can work out from files they can
-download, without a chip and without any challenge-response pairs.
+That a flow adds a systematic term is known [2]. The question here is how much
+of the response follows from the files alone, without a chip and without any
+challenge-response pairs. The paper gives:
 
-What the paper adds:
-
-- how predictable each bit of one open-flow RO-PUF is, worked out from its
-  public extraction and frozen before any chip exists
+- how predictable each bit of one open-flow RO-PUF is, frozen before any chip
+  exists
 - three layouts of the same oscillator on one die, so placement and routing
   can be told apart
-- a comparison of correctors. A surface in x and y, the usual one, makes
-  things worse here. Two numbers per ring from the extraction remove 89.5%
-  of the spread
-- what re-pairing the rings and subtracting the layout term are worth
-  against a reader who has the same files
+- two corrections that need no new hardware, scored against a reader who has
+  the same files
 
-## 2. Background and related work
+Two builds appear. The *release build* is the three-arm chip on TTSKY26d. The
+*baseline* is an earlier two-arm build that most side experiments were run on.
 
-Suh and Devadas introduced the RO-PUF [1]. Maiti and Schaumont studied
-better designs and compensation for systematic effects [2], and FPGA studies
-mapped spatial and placement-dependent variation [3, 5]. Others propose bias
-reduction, configurable structures and placement-aware designs [5-8].
-Katzenbeisser et al. measured several PUF types on 96 ASICs [12]. Herder et
-al. [20] and Maes [18] cover the properties a PUF should have.
+## 2. Related work
 
-The closest work is on FPGAs. Feiten et al. measured 38 identical Altera
-devices and traced the frequency biases to LUT routing, oscillator location
-and payload activity [19]. They found the bias by measuring many parts. On
-an open ASIC flow it can be read from the files before any part exists.
+Suh and Devadas introduced the RO-PUF [1]. The properties a PUF should have
+are covered in [18, 20]. Maiti and Schaumont compensated for systematic
+effects [2], and FPGA studies mapped them [3, 5]. Others reduce the bias with
+statistics, configurable structures or placement [5-8]. Katzenbeisser et al.
+measured several PUF types on 96 ASICs [12].
 
-Systematic structure does not always make an RO-PUF predictable. Wilde,
-Hiller and Pehl found that comparing neighbours reduced the spatial
-structure, and that their predictor could not beat the baseline [4].
+The closest work is by Feiten et al., who measured 38 identical FPGAs and
+traced the frequency biases to routing, location and activity [19]. They
+needed many parts to see it. Bias does not always help an attacker: Wilde,
+Hiller and Pehl compared neighbouring oscillators and their predictor could
+not beat the baseline [4].
 
 Known attacks need a device. Modelling attacks fit challenge-response pairs
-[8]. Shiozaki and Fujino recovered 94.2% of an ASIC RO-PUF's response from
-one electromagnetic trace, which needs the part and a probe [16].
-Compensation fits its surface on measured dies [2]. Aljafar et al. use local
-layout effects to tune ring frequency on purpose, on 65 nm silicon [17].
+[8], and Shiozaki and Fujino recovered 94.2% of an ASIC RO-PUF's response from
+one electromagnetic trace [16]. Aljafar et al. use layout effects to tune ring
+frequency on purpose [17].
 
-OpenLane/OpenROAD [9] and the SKY130 PDK [10] make every file readable, and
-an RO-PUF has already been built on TinyTapeout [11]. I did not find anyone
-asking how many response bits the public extraction decides.
+OpenLane/OpenROAD [9] and the SKY130 PDK [10] make every design file readable,
+and an RO-PUF has been built on TinyTapeout before [11]. I did not find work
+that counts the response bits the public extraction decides.
 
-## 3. Design under test
+## 3. Design
 
-The design is `tt_um_nikodemetrashvili20_ro_puf`, a TinyTapeout 2x2 tile.
-Each oscillator is a 31-stage ring of SKY130 standard cells: an enable NAND,
-30 inverters, and an output buffer tapped near the middle. With no wires it
-runs near 633 MHz. A shared core turns on one ring at a time, counts its
-edges over a fixed window and gives the count out. The bits are made from
-the counts outside the chip.
+The design is `tt_um_nikodemetrashvili20_ro_puf`, a TinyTapeout 2x2 tile. Each
+oscillator is a 31-stage ring of SKY130 standard cells: an enable NAND, 30
+inverters, and an output buffer tapped near the middle. A shared core turns on
+one ring at a time, counts its edges over a window of 256, 512, 2048 or 16384
+clock cycles and gives the count out (Figure 1). The bits are made from the
+counts outside the chip.
 
-In Arm A the flow places and routes every ring with the rest of the logic.
-Arm B is sixteen copies of one hardened macro on a grid (Figure 1).
+| arm | placement | routing |
+|---|---|---|
+| A | by the flow | by the flow |
+| B | one hardened macro, sixteen copies | the same in every copy |
+| C | by hand, one template, sixteen copies | by the flow |
 
-![Figure 1. Block diagram of the two-arm baseline. Arm A lets the flow place and route each oscillator separately; Arm B repeats one hardened macro with a common internal layout.](figures/chip_block.png)
+![Figure 1. The release build. One core selects one of 48 oscillators and counts its edges over a fixed window.](figures/chip_block_3arm.png)
 
-The release build adds Arm C: the same ring in standard cells, sixteen
-copies placed by hand from one template, with the routing left to the flow
-(Figure 1b). Its window can be 256, 512, 2048 or 16384 clock cycles, and a
-counter wrap sets a flag. The 512 Arm A cells and the sixteen macros sit at
-exactly their baseline coordinates and only the wires were redone.
+The baseline has Arms A and B only. Their cells and macros sit at the same
+coordinates in both builds and only the wires were redone. Both builds pass
+Magic and KLayout DRC, XOR, LVS, antenna, route and power grid checks with
+zero violations.
 
-![Figure 1b. Block diagram of the three-arm release build. Arm C's sixteen rings are placed by hand from one template and routed by the flow; the core selects one of 48 and counts over a selectable window.](figures/chip_block_3arm.png)
+The window stops a ring through its own NAND, so the last pulse can be any
+width. I drove a real `dfrtp` flip-flop from the extracted ring and dropped
+the enable at 38 phases across a period. It settled to a rail every time, and
+the count moved by one at most in about twenty thousand.
 
-Both builds pass Magic and KLayout DRC, XOR, LVS, antenna, route and power
-grid checks with zero violations.
-
-**Closing the window.** An earlier version clocked the counter through an
-AND of the ring and the window enable. The enable can fall anywhere in a
-570 MHz cycle, so the gate could cut the last pulse to a sliver. Now the
-counter is clocked straight from the ring and the window switches the ring
-off through its own NAND. The last pulse can still be any width, so I drove
-a real `dfrtp` flip-flop from the extracted ring and dropped the enable at
-38 phases across a period. It settled to a rail every time and the count
-moved by one at most, in about twenty thousand.
-
-**What else differs between the arms.** Arm B's macros have delay buffers at
-the boundary and drive longer output wires, 14.46 fF on average against
-0.84. They also sit in another part of the die. Neither touches the loop, so
-neither moves the frequencies here. Two floorplans that mixed the arms were
-tried and both stretched one ring into a line over 100 um long.
+Arm B's macros have longer output wires than Arm A's rings, 14.46 fF on
+average against 0.84. They are outside the loop and do not change its
+frequency.
 
 ## 4. Method
 
-1. The flow gives the gate-level netlist, the DEF and the nominal SPEF.
-2. `verify_ring_topology.py` checks that every ring kept its NAND, 30
-   inverters and tap buffer, with nothing inserted.
-3. A generator rebuilds each ring from the SKY130 transistor models and puts
-   every net's SPEF capacitance on it as a grounded load.
-4. ngspice (1.8 V, 27 C, typical) measures the frequency over 20 periods,
-   next to a control deck with no wire capacitance.
+The flow gives a netlist, a DEF and a nominal SPEF. A script checks that every
+ring kept its NAND, 30 inverters and tap buffer. Each ring is then rebuilt
+from the SKY130 transistor models with its extracted wires, and ngspice
+measures the frequency over 20 periods at 1.8 V, 27 C, typical. The *lumped*
+model puts each net's total capacitance to ground. The *full RC* model uses
+the extraction's resistors and the coupling inside a ring.
 
-Pin capacitance is not in the transferred load (`PIN_CAP NONE`). Wire
-resistance is added in Section 5.5. All sixteen rings run in one deck, which
-changes nothing because they only share an ideal supply.
+Spreads are peak to peak over the sixteen rings, as a share of the arm mean.
+Standard deviations are population values. Corrections are scored by
+leave-one-out cross validation.
 
-A corrector is scored by leave-one-out cross validation. Frequencies are
-taken as a fraction of the arm mean. For the bits, each pair's difference is
-a fixed routing offset plus a Gaussian mismatch term, and the bit is the
-sign of the sum.
+A pair's frequency difference is a fixed layout part plus Gaussian mismatch,
+which is new on every die. The bit is the sign of the sum. "Called" is the
+number of bits a reader gets right on average by picking the more likely sign
+of each. Entropy is what is left in the bits across dies.
 
-Spreads are peak to peak over the sixteen rings of one layout. Standard
-deviations are population values, since those rings are the whole set.
-
-Extracted capacitance is the only thing the lumped model varies, so a strong
-correlation with frequency is expected there. The spread and the slope are
-the parts that mean something.
-
-## 5. The layout term in automatically placed arrays
+## 5. The layout term
 
 ### 5.1 Earlier 32-oscillator layout
 
-An older build placed 32 oscillators automatically. With no wire load every
-ring gives 633.640 MHz, which checks the generator. With extracted
-capacitance the mean is 567.6 MHz and the rings run from 539 to 589 MHz, an
-8.8% spread (standard deviation 1.90%).
+The first layout had 32 automatically placed oscillators. Without wires all of
+them read 633.640 MHz. With extracted capacitance they run from 539 to 589
+MHz, an 8.8% spread. Ring capacitance goes from 7.4 to 17.8 fF and frequency
+follows it at -4.93 MHz/fF, *r* = -0.997 (Figure 2a). Position explains little,
+|*r*| < 0.27 (Figure 2b). So this is a load per ring and not a gradient across
+the die.
 
-Ring capacitance runs from 7.4 to 17.8 fF and frequency follows it at
-*r* = -0.997, about -4.93 MHz/fF (Figure 2a). Correlation with position is
-weak, |*r*| < 0.27 (Figure 2b). So this is a load per ring and not a
-gradient across the die.
+![Figure 2. The 32-oscillator layout: (a) frequency against extracted ring capacitance, with the control that has no wires, and (b) frequency by position.](../sim/spice/gono/ro_gono.png)
 
-![Figure 2. Nominal post-layout results for the earlier 32-oscillator layout: frequency versus extracted ring capacitance with the no-parasitic control, and a spatial frequency map.](../sim/spice/gono/ro_gono.png)
+### 5.2 Baseline build
 
-### 5.2 Coherent dual-arm build
+Arm A of the baseline averages 554.7 MHz with a 5.53% spread, a slope of -4.94
+MHz/fF and *r* = -0.9997. A line fitted only on the 32-oscillator layout
+predicts it to about 0.1%. The loads change with every layout, the rule from
+load to frequency does not.
 
-Arm A of the baseline averages 554.7 MHz and spans 30.7 MHz, 5.53% of the
-mean, standard deviation 1.65%. The slowest is RO14 at 540.0 MHz with 17.0
-fF, the fastest RO7 at 570.7 MHz with 10.9 fF. The slope is -4.94 MHz/fF,
-*r* = -0.9997 (Figure 7). Dropping any one ring leaves the spread between
-4.7% and 5.5%.
+### 5.3 Nine builds
 
-An earlier build gave 10.5%, because the router put 24.35 fF on one ring.
-Without it that build measured 4.60%. The spread depends on draws like that,
-so Section 5.3 looks at nine builds.
+One build could be an unlucky draw, so I moved the target placement density
+from 56% to 64% in 1% steps. The spread ranges from 4.19% to 6.99% with a
+median of 5.75% (Figure 3). Density itself explains little (*r* = 0.32).
+Running the sweep again gave the same nine numbers.
 
-A fit trained only on the 32-oscillator build (624.6 MHz - 4.93 MHz/fF)
-predicts later builds to about 0.1%. The loads change with every layout. The
-rule from load to frequency stays the same.
+![Figure 3. Arm A's spread in nine builds that differ only in target placement density. The dashed line is the median, the highlighted point is the baseline.](../dualarm/placement_sweep/placement_sweep.png)
 
-### 5.3 Dispersion across nine builds
+### 5.4 Process, voltage and temperature
 
-LibreLane 3.0.3 does not expose the place-and-route seed, so I changed the
-target placement density from 56% to 64% in 1% steps and kept everything
-else fixed. All nine builds came out with every ring intact.
+The layout term stays a fixed percentage of whatever speed the corner sets:
 
-The spread has a median of 5.75% and a range of 4.19% to 6.99% (Figure 3).
-Density itself explains little (*r* = 0.32). Running the whole sweep again
-gave the same nine numbers, so this is sensitivity to placement and not
-noise.
-
-![Figure 3. Nominal Arm A dispersion for nine builds that differ only in target placement density. The dashed line is the median, and the highlighted point is the baseline configuration.](../dualarm/placement_sweep/placement_sweep.png)
-
-### 5.4 The dispersion across process, voltage and temperature
-
-| corner | Arm A, MHz | spread |
+| corner, baseline | Arm A, MHz | spread |
 |---|---|---:|
 | slow, 100 C, 1.60 V | 276.2 to 291.7 | 5.46% |
 | typical, 27 C, 1.80 V | 540.0 to 570.7 | 5.53% |
 | fast, -40 C, 1.95 V | 840.3 to 888.3 | 5.56% |
 
-That is the baseline. The slope changes with speed but stays near 0.9% per
-fF, so the layout term is a fixed percentage of whatever speed the corner
-sets. The same pattern should show on dies measured at different
-temperatures and supplies.
+### 5.5 Full RC network
 
-On the release build the fastest ring is in Arm C, 911.1 MHz at the fast
-corner. It reads 37318 of 65535 with the 2048 window at 50 MHz.
-
-### 5.5 Does the lumped model survive the real RC network?
-
-The lumped model drops wire resistance and treats every coupling as if the
-far end were quiet. I rebuilt all sixteen Arm A rings of the baseline from
-the extraction's own network, with the resistors and the capacitors between
-nodes of the same ring.
-
-Every ring gets slower, by 0.66% to 1.34%, and the spread goes from 5.55% to
-5.84%. The order barely changes (rank correlation 0.994) and none of the
-eight pairs reverses. The Arm B macro goes from 570.62 to 566.05 MHz.
-
-My first try at this was wrong. A SPEF lists a coupling capacitor under both
-of its nets and I built each one twice, which added 5 to 14% to a ring's
-load. The numbers here are from after the fix.
-
-The extraction is a reduced network and not a field solution, and coupling
+With the full RC network every Arm A ring gets slower by 0.66% to 1.34%, and
+the spread goes from 5.55% to 5.84%. The order barely changes (rank correlation
+0.994) and no pair reverses. The macro goes from 570.62 to 566.05 MHz. Coupling
 to nets outside the ring is still grounded.
 
-### 5.6 The mismatch scale everything is compared against
+### 5.6 Mismatch
 
-Everything below is measured against the size of the random part, so this
-number matters most and it is the weakest one.
+Every bit count below depends on the size of the random part. With the PDK's
+mismatch switch on and process variation off, 40 runs of the macro give a
+frequency standard deviation of 0.345% (95% interval 0.283% to 0.443%). Two
+more runs of the same deck gave 0.365% and 0.438%. A second method, a threshold
+offset on each of the 68 transistors of one ring, gives 0.237% over 40 dies. I
+use 0.345% per ring and give results for 0.237% to 0.438% as well.
 
-With the PDK's mismatch switch on and process variation off, 40 runs of the
-macro give a frequency standard deviation of 0.345% (95% interval 0.283% to
-0.443%). Two more runs of the same deck gave 0.365% and 0.438%. A second way
-that does not use the switch puts a threshold offset on each of the 68
-transistors of one Arm A ring. It gives 0.237% over 40 dies, from thresholds
-alone.
-
-I use 0.345% per ring and give every result for 0.237% to 0.438% as well.
-
-**Correction.** Drafts before 19 December used 0.062%. I had divided 0.345%
-by the square root of 31, because I thought ngspice gives all transistors of
-one kind the same draw in a run. It gives each its own. The old number was
-5.6 times too small and made the layout look more decisive than it is. It
-also got two conclusions wrong, on compensation (7.2) and on re-pairing
-(7.3). The runs are in `sim/uneven/`.
+**Correction.** Drafts before 19 December used 0.062%. I had divided 0.345% by
+the square root of 31, because I thought ngspice gives all transistors of one
+kind the same draw in a run. It gives each its own. The old number was 5.6
+times too small, made the layout look more decisive than it is, and led to
+wrong conclusions on compensation and re-pairing.
 
 ### 5.7 What a single reading can resolve
 
-These are from the baseline, `sim/spice/gono/gen_noise_decks.py`.
-
-**Supply.** A ring moves 105.9% per volt, so ten millivolts is about 1%. But
-a bit compares two rings on the same supply. After the common shift is taken
-out, rings differ by 0.027% at 1.62 V and 0.034% at 1.98 V, a tenth of the
-mismatch.
-
-**Temperature.** From -40 to 125 C the arm mean moves 0.97% and the spread
-goes from 5.66% to 5.36%. Threshold and mobility nearly cancel at 1.80 V.
-Other designs have to compensate for this drift [15].
-Across eleven supply and temperature points all eight nominal Arm A bits
-keep their sign.
-
-**Noise and counting.** Estimated thermal jitter is 0.94 ps a period [13,
-14], which averages down to 0.00036% over a window. The counter is coarser,
-0.0013% rms. That is the floor, and it is 265 times under the mismatch.
+On the baseline a ring moves 105.9% per volt, but the two rings of a pair share
+one supply. After the common shift they differ by 0.034% at most, a tenth of
+the mismatch. From -40 to 125 C the arm mean moves 0.97%, a drift other designs
+have to compensate for [15]. All eight nominal Arm A bits keep their sign over
+eleven supply and temperature points. Estimated thermal jitter [13, 14]
+averages to 0.00036% over a window and counting adds 0.0013% rms, which is 265
+times under the mismatch.
 
 ## 6. Can the layout term be predicted?
 
 ### 6.1 Fitting on the victim
 
 The usual correction fits a smooth surface in x and y and subtracts it [2].
-Others use many devices [6] or a different design [7]. With one layout and
-no dies, the surface is what can be tested.
-
-It does not work here. Scored leave-one-out on the baseline's full RC
-frequencies (standard deviation 1.739%):
+Here that makes things worse. Baseline, full RC, standard deviation 1.739%
+before correction:
 
 | read from | residual | removed |
 |---|---:|---:|
@@ -296,67 +208,45 @@ frequencies (standard deviation 1.739%):
 | ring capacitance | 0.190% | 89.1% |
 | capacitance and resistance | 0.183% | 89.5% |
 
-Position makes it worse, because a ring's load comes from its own wires and
-not from where it sits. Two numbers per ring from the SPEF take out nine
-tenths.
+A ring's load comes from its own wires and not from where it sits. Two numbers
+per ring from the SPEF remove nine tenths of the term, and what is left is
+about half the mismatch.
 
-Uncorrected, the layout term is 4 to 7 times the random one. Corrected, it
-is about half of it.
+### 6.2 Fitting on another build
 
-On the lumped decks a capacitance fit removes 97.6%. That does not count,
-since capacitance is the only thing those decks vary. The script is
-`sim/spice/gono/compensation.py`.
-
-### 6.2 Fitting on somebody else's build
-
-Leave-one-out still gives an attacker fifteen of the sixteen frequencies. So
-I fitted on the 32-oscillator build instead and never refitted.
+Leave-one-out still gives the attacker fifteen of the sixteen frequencies. So I
+fitted on the 32-oscillator layout and never refitted.
 
 | model | fitted on | residual | removed |
 |---|---|---:|---:|
 | capacitance | earlier build | 0.2046% | 88.2% |
 | capacitance and resistance | earlier build | 0.2356% | 86.4% |
-| capacitance | baseline, lumped decks | 0.1853% | 89.3% |
 | capacitance and resistance | baseline, leave-one-out | 0.1828% | 89.5% |
 
-It costs 1.3 points and no bits. Even a slope from two rings of the other
-build calls all eight signs the way the full simulation does.
+It costs 1.3 points and no bits. If the capacitances are shuffled between the
+rings, the model is 34.8% worse than nothing and gets three of eight signs. So
+an attacker needs the target's own extraction, but does not need to simulate
+it. Both builds share the ring and the PDK, so this shows transfer between
+layouts and not between designs.
 
-If I keep the capacitances but shuffle which ring has which, the model is
-34.8% worse than nothing and gets three of eight signs. So an attacker needs
-the target's own extraction, and does not need to simulate it.
+## 7. How many response bits the files decide
 
-Both builds use the same ring and PDK, so this is transfer across layouts
-and not across designs. The script is `sim/spice/gono/build_transfer.py`.
+### 7.1 The baseline
 
-## 7. How many response bits the design files decide
+Ring 0 is compared with 1, 2 with 3 and so on. The random part of a pair is
+0.488%. Four of the eight pairs sit 3.8 to 7.5 standard deviations apart and
+are fixed on every die. The other four hold 0.97, 0.87, 0.40 and 0.07 bits.
 
-### 7.1 Counting the bits
+In total Arm A keeps 2.32 bits of 8 and a reader calls 7.21, or 7.08 to 7.40
+over the mismatch range (Figure 4). Sorting the rings by extracted capacitance,
+with no simulation, gives the same eight signs.
 
-Ring 0 is compared with 1, 2 with 3 and so on, so sixteen rings give eight
-bits. A pair's difference is a part the mask fixes, which is in the
-extraction, plus mismatch, which is new on every die. The bit is the sign of
-the sum. With 0.345% per ring the random part is 0.488% per pair.
+![Figure 4. Arm A's eight bits on the baseline. Left, each pair's layout separation in standard deviations of the mismatch; in the shaded strip the die can still decide the sign. Right, the entropy left in each bit.](../sim/spice/gono/predictable_bits.png)
 
-On the baseline four of the eight pairs sit 3.8 to 7.5 standard deviations
-apart and are fixed on every die. The other four hold 0.97, 0.87, 0.40 and
-0.07 bits.
+### 7.2 Subtracting the layout term
 
-In total Arm A keeps 2.32 bits of 8 and a reader calls 7.21 (Figure 4).
-Over the mismatch range it is 1.84 to 2.68 bits and 7.08 to 7.40 called.
-Sorting the rings by extracted capacitance, with no simulation, gives the
-same eight signs.
-
-![Figure 4. Arm A's eight adjacent-pair bits on the baseline. On the left, each pair's layout separation in standard deviations of the mismatch; in the shaded strip the die can still decide the sign. On the right, the across-die entropy left in each bit.](../sim/spice/gono/predictable_bits.png)
-
-The script is `sim/spice/gono/predictable_bits.py`.
-
-### 7.2 If the layout term is compensated away
-
-The layout term is 89.5% predictable from public files, so it can be
-subtracted from the counts. That can be done in software. I took out each
-ring's predicted part, built the pairs from what is left, and kept the same
-mismatch.
+The predicted part of each ring can be taken off its count in software. The
+reader here does the same subtraction.
 
 | baseline Arm A | entropy of 8 | called of 8 |
 |---|---:|---:|
@@ -364,77 +254,37 @@ mismatch.
 | compensated | 7.39 | 5.09 |
 | guessing | 8.00 | 4.00 |
 
-It helps, also against a reader who does the same subtraction. What is left
-is smaller than the mismatch, so the die decides most bits. A reader loses
-66% of what he held above guessing (Figure 5). Over the mismatch range the
-entropy is 6.82 to 7.61 and the reader calls 4.87 to 5.51.
+That takes away 66% of the reader's advantage over guessing (Figure 5). Over
+the mismatch range the reader calls 4.87 to 5.51. It does not reach 4, because
+where each resistor and capacitor sits along the ring still matters, and a full
+simulation has that too. Five of the eight signs flip, so a key enrolled before
+the correction does not survive it.
 
-It does not get to 4. The last part is where along the ring each resistor
-and capacitor sits, and a reader who simulates the full network has that
-too. Five of the eight signs also flip, so a key enrolled before the
-correction does not survive it.
+![Figure 5. Arm A's eight baseline bits before and after compensation. Left, the entropy of each bit. Right, how often a reader who applies the same correction calls it.](../sim/spice/gono/compensated_bits.png)
 
-Earlier drafts said compensation buys no secrecy. That came from the wrong
-mismatch scale.
+### 7.3 Pairing the rings differently
 
-![Figure 5. What compensating the layout term does to Arm A's eight bits. On
-the left, the across-die entropy of each bit before and after. On the right,
-how often a reader with the public files calls the bit right, against 50% for
-guessing. The reader applies the same correction.](../sim/spice/gono/compensated_bits.png)
-
-The script is `sim/spice/gono/compensated_bits.py`.
-
-### 7.3 If the oscillators are paired differently
-
-Comparing 0 with 1 and 2 with 3 is just the loop order. Sixteen rings pair
-up in 2,027,025 ways. If two rings have nearly the same load, mismatch
-decides between them. The risk is that a close pair flips when supply or
-temperature moves, so each pairing is also scored on how many bits are
-expected to flip somewhere between -40 and 125 C and 1.62 and 1.98 V.
-
-On the baseline, over all of them:
+If two rings have nearly the same load, mismatch decides between them. The risk
+is that a close pair flips when supply or temperature moves. This scores all
+2,027,025 ways to pair sixteen rings on the baseline, with the flips expected
+from -40 to 125 C and 1.62 to 1.98 V:
 
 | pairing | called of 8 | entropy | expected to flip |
 |---|---:|---:|---:|
 | as built | 7.21 | 2.32 | 0.08 |
 | sort by speed, pair neighbours | 5.38 | 6.73 | 0.16 |
-| sort, slowest against fastest | 7.24 | 1.87 | 0.07 |
 | sort, slow half against fast half | 8.00 | 0.00 | 0.00 |
-| the best of all 2,027,025 | 5.27 | 6.72 | 0.14 |
+| the best of all | 5.27 | 6.72 | 0.14 |
 
-The best pairing takes 60% of what a reader holds above guessing, and
-pairing neighbours in speed order takes 57%. Both cost under a tenth of a
-bit in stability. Over the mismatch range the best one is worth 1.80 to 1.97
-bits.
+Pairing neighbours in speed order takes away 57% of that advantage and costs
+under a tenth of a bit in stability. Sorting by extracted capacitance instead
+calls 5.46, with no simulation. How much it helps depends on the layout: on the
+release build the same sort takes Arm A from 7.39 to only 6.72, and Arm C from
+7.23 to 5.27.
 
-The sort does not need a simulation. Ordering by extracted capacitance puts
-1 of the 120 ring pairs the wrong way round and calls 5.46.
+### 7.4 The release build
 
-How much it helps depends on the layout. On the release build, sorting by
-capacitance takes Arm A from 7.39 to 6.72 and Arm C from 7.23 to 5.27. On
-the 32-oscillator build it goes from 15.34 of 16 to 9.93 by speed.
-
-The flips come from lumped decks and the separations from the full RC
-network. The release build has no supply and temperature logs of its own.
-The script is `sim/spice/gono/pairing_policy.py`.
-
-### 7.4 The build that is actually being made
-
-The release build, from its own extraction, full RC network, 0.345% per
-ring:
-
-| Arm A pair | separation | standard deviations | entropy | called |
-|---|---:|---:|---:|---:|
-| 0/1 | +1.083% | 2.2 | 0.10 | 98.7% |
-| 2/3 | +0.212% | 0.4 | 0.92 | 66.8% |
-| 4/5 | +2.037% | 4.2 | 0.00 | 100.0% |
-| 6/7 | -1.423% | 2.9 | 0.02 | 99.8% |
-| 8/9 | -0.316% | 0.6 | 0.82 | 74.2% |
-| 10/11 | -2.291% | 4.7 | 0.00 | 100.0% |
-| 12/13 | -2.878% | 5.9 | 0.00 | 100.0% |
-| 14/15 | -1.840% | 3.8 | 0.00 | 100.0% |
-
-Arm by arm, with the mismatch range in brackets:
+This is the chip. Full RC, 0.345% per ring, the mismatch range in brackets:
 
 | arm | spread | entropy of 8 | called of 8 |
 |---|---:|---:|---:|
@@ -442,132 +292,108 @@ Arm by arm, with the mismatch range in brackets:
 | C | 2.19% | 3.00 (1.75 to 3.96) | 7.23 (6.92 to 7.61) |
 | B | 0.0033% | 8.00 | 4.01 |
 
-Arm A's cells did not move between the builds, so I expected the same bits.
-Two changed. The baseline reads `01101000` and the release build `11100000`,
-at all three corners and under both parasitic models. Only the wires are
-different. One ring's load moved by 3.4 fF. So a prediction belongs to one
-routed layout.
+![Figure 6. How often a reader with the public files calls each bit of the release build.](../sim/spice/gono/release_bits.png)
 
-Arm C's rings carry 9.90 fF on average with a standard deviation of 0.55,
-against 14.66 and 1.77 for Arm A. Hand placement takes out about two thirds
-of the spread, but six of the eight gaps are still bigger than the mismatch
-of a pair, so most bits stay predictable. Its bits are `11010110` at all
-three corners.
+Arm A pair by pair:
+
+| pair | separation | standard deviations | called |
+|---|---:|---:|---:|
+| 0/1 | +1.083% | 2.2 | 98.7% |
+| 2/3 | +0.212% | 0.4 | 66.8% |
+| 4/5 | +2.037% | 4.2 | 100.0% |
+| 6/7 | -1.423% | 2.9 | 99.8% |
+| 8/9 | -0.316% | 0.6 | 74.2% |
+| 10/11 | -2.291% | 4.7 | 100.0% |
+| 12/13 | -2.878% | 5.9 | 100.0% |
+| 14/15 | -1.840% | 3.8 | 100.0% |
+
+Arm A's cells did not move between the builds, but two bits changed. The
+baseline reads `01101000` and the release build `11100000`, at all three
+corners. Only the wires differ. So a prediction belongs to one routed layout.
+
+Arm C's rings carry 9.90 fF with a standard deviation of 0.55, against 14.66
+and 1.77 for Arm A. That is about a third of the spread, but six of the eight
+gaps are still bigger than the mismatch of a pair, so most bits stay
+predictable. Its bits are `11010110` at all three corners.
 
 ## 8. Matched-macro arm
 
 ### 8.1 One macro, sixteen instances
 
-The macro is one ring in a 60 x 40 um block with about 11.0 fF on the ring.
-It runs at 566.05 MHz with the full RC network, 570.62 lumped at the same
-timestep, and 569.5 in the first lumped deck at a coarser one, which is the
-line in Figures 6 and 7.
-
-The sixteen share one internal layout. I extracted each with the enable and
-output route it has on the chip:
+The macro is one ring in a 60 x 40 um block with about 11.0 fF on the ring. I
+extracted each instance with the enable and output route it has on the chip:
 
 | routes | slow | typical | fast |
 |---|---:|---:|---:|
 | baseline | 0.0001% | 0.0025% | 0.0009% |
 | release build | 0.0001% | 0.0033% | 0.0019% |
 
-That is under one count. Most of it is the solver: sixteen copies of one
-instance spread 4.3 ppm in the deck where the real ones spread 33, and run
-one at a time with tighter settings the routes move a ring by under 0.04
-ppm.
+That is under one count, and most of it is the solver. Run one at a time with
+tighter settings, the routes move a ring by under 0.04 ppm. On silicon the
+sixteen will still differ by mismatch.
 
-On silicon the sixteen will still differ by mismatch. Whether Arm B spreads
-less than Arm A is what the chip measures.
+### 8.2 Is anything left to read?
 
-![Figure 6. The earlier 32-oscillator array beside the matched-macro reference line at 569.5 MHz, both under the lumped-capacitance model. The macro's distributed-RC figure is 566.05 MHz; see Section 5.5.](../sim/spice/gono/armB_prediction.png)
-
-![Figure 7. Arm A of the baseline build (5.53% peak to peak) beside the matched-macro reference line.](../sim/spice/gono/dualarm_gono.png)
-
-### 8.2 Is anything left, and could anyone use it?
-
-I ran Section 6's correctors on Arm B at three corners, 21 numbers. Four are
-positive, the best 15.5%, all at one corner. Against 89.5% for Arm A that is
-nothing.
-
-| corner, baseline routes | entropy of 8 | called of 8 |
-|---|---:|---:|
-| typical | 8.00 | 4.00 |
-| slow | 8.00 | 4.00 |
-| fast | 8.00 | 4.00 |
-
-On the release routes a reader gets 4.01 at typical.
-
-One thing I got wrong before. Some instances read faster than a ring with no
-route, and a route can only slow a ring, so I said the routes were not the
-cause. The conclusion was right and the reason was not. With a tighter
-solver the instances sit just under that ring, as they should
-(`sim/spice/gono/armb_residual.py`).
+Section 6's correctors were run on Arm B at three corners, 21 numbers. Four are
+positive and the best is 15.5%, all at one corner, against 89.5% for Arm A. A
+reader calls 4.00 of 8 on the baseline routes at every corner and 4.01 on the
+release routes at typical.
 
 ## 9. Planned silicon test
 
-The predictions are for the release build and are frozen in
-`chip/PREDICTIONS.json`. Arm A should read `11100000` and Arm C `11010110`,
-with the wide pairs right on nearly every die and the close ones often
-wrong. On average that is 7.39 and 7.23 bits of 8 per die. Arm B's bits
-should look like coin flips that repeat on one die and differ between dies.
+The predictions are frozen in `chip/PREDICTIONS.json`. Arm A should read
+`11100000` and Arm C `11010110`, with the wide pairs right on nearly every die
+and the close ones often wrong. Arm B's bits should look like coin flips that
+repeat on one die and differ between dies.
 
-The preregistered test scores only the pairs whose separation is over
-0.6179% and that a second extractor, magic, calls the same way. That leaves
-five Arm A pairs and three Arm C pairs. The 0.6179% line was frozen in
-August as ten ring sigmas on the old scale. On the corrected one it is 1.8,
-and a pair right on the line would come out the other way on about 10% of
-dies. I left the frozen files as they are. The five Arm A pairs sit at 1.42%
-or more in the main extraction.
+There are two primary tests, both on the first die read at 1.80 V and 25 C. One
+is Arm C's standard deviation over Arm A's, 0.36 in the extraction. The other
+is Arm A's bits. Holm's correction covers the two, so five right out of five,
+1 in 32 by chance, passes only if the spread test passes first.
 
-The mismatch itself gets measured first, because it is the number
-everything hangs on. If it is much bigger than 0.345%, the entropy goes back
-toward 8 and the argument fails, close to what Wilde, Hiller and Pehl saw
-[4].
+A pair is scored if it is more than 0.6179% apart and a second extractor,
+magic, calls it the same way. That leaves five pairs in Arm A and three in Arm
+C. The line was frozen in August on the old mismatch and stays where it was,
+although it is now 1.8 ring sigmas and not ten. A pair right on it would come
+out the other way on about 10% of dies. The five Arm A pairs sit at 1.42% or
+more in the main extraction.
 
-Compensation and re-pairing can be tried on the same readings. They are not
-part of the preregistered test.
+The mismatch is measured first. If it is much bigger than 0.345%, the entropy
+goes back toward 8 and the argument fails, close to what Wilde, Hiller and Pehl
+saw [4].
 
-A second test gives an attacker readings from other dies and none from the
-target. Accuracy is judged against the per-bit baseline with whole chips
-held out. One chip cannot support a claim about a population.
+Predictions for two RO-PUFs on the earlier TT07 shuttle, one of them [11], are
+frozen in `extraction/` as well.
 
 ## 10. Limitations
 
-- **No silicon.** Every number is a nominal simulation of one layout. The
-  Monte Carlo is 40 runs of one ring.
-- **The mismatch.** It is taken as Gaussian and independent between rings,
-  and it could be anywhere from 0.24% to 0.44%.
-- **Eight bits per arm.** Resampling the baseline's eight pairs gives 0.40
-  to 4.61 bits of entropy and 6.33 to 7.92 called, wider than the mismatch
-  range. Compensated it is 6.91 to 7.79 and 4.65 to 5.57.
-- **One extractor for the main numbers.** magic flips two of Arm A's eight
-  bits, 0/1 and 2/3.
-- **Two builds.** Compensation, the stability side of re-pairing and the
-  noise floor were measured on the baseline only.
-- **Corners.** They pair device corners with nominal wires. Ageing, the
-  package, supply ripple and the bench are not covered.
-- **Raw bits only.** A real PUF adds error correction and an extractor.
-- **Timestep.** The lumped decks run at 5 ps and the RC decks at 1 ps. The
-  bits are read from the 1 ps set.
+- **No silicon.** Every number is a nominal simulation of one design.
+- **Mismatch.** Taken as Gaussian and independent between rings, somewhere from
+  0.24% to 0.44%.
+- **Eight bits per arm.** Resampling the baseline's eight pairs gives 6.33 to
+  7.92 called, wider than the mismatch range. Compensated it is 4.65 to 5.57.
+- **Extraction.** The main numbers come from one extractor. magic flips two of
+  Arm A's eight bits, 0/1 and 2/3.
+- **Two builds.** Compensation, the flip counts and the noise floor were done
+  on the baseline only.
+- **Not covered.** Ageing, the package, supply ripple, wire corners, error
+  correction and key extraction.
 
-`sim/spice/gono/numerical_audit.py` repeats the fits with a different solver
-and gets the same numbers. Counting the choice of the best corrector moves
-89.5% to 89.2%, 7.39 bits to 7.26, and 5.09 called to 5.17.
+A second solver repeats the fits and gets the same numbers. Counting the choice
+of the best corrector moves 89.5% to 89.2%, 7.39 bits to 7.26 and 5.09 called
+to 5.17.
 
 ## 11. Conclusion
 
-For this chip the public files decide most of the response. A reader calls
-7.39 of Arm A's 8 bits before the chip exists. Placing the rings by hand
-shrinks the spread to about a third and only brings that to 7.23, because
-the wires still differ. One macro used sixteen times brings it to 4.01,
-which is guessing.
+The public files decide most of this chip's response before it exists. A reader
+calls 7.39 of Arm A's 8 bits. Hand placement brings that only to 7.23, because
+the wires still differ. One macro used sixteen times brings it to 4.01, about
+the same as guessing. Where a macro is not an option, the same extraction can
+be used for defence: on the baseline, pairing similar rings or subtracting the
+predicted term takes away more than half of a reader's advantage.
 
-Where a macro is not an option, the extraction can be used for defence as
-well. On the baseline, comparing rings of similar load or subtracting the
-predicted term takes more than half of a reader's advantage, and neither
-needs new hardware.
-
-The predictions are frozen and the chips are due in mid 2027.
+Code, data and the frozen predictions are at
+https://github.com/nikodemetrashvili2010-bit/tt-ro-puf.
 
 ## References
 

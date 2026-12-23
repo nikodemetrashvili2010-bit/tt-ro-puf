@@ -58,5 +58,5 @@ It won't mix runs that differ by more than 0.1% in clock, 0.02 V or 3 C.
 - Eight bits per arm means Hamming distance moves in steps of 12.5%. The
   frequencies say more
 - If all chips are read on one board, chip and board can't be told apart
-- What gets tested is fixed in `chip/PREREGISTRATION.json` and its two
+- What gets tested is fixed in `chip/PREREGISTRATION.json` and its three
   amendments. Anything else is exploratory
