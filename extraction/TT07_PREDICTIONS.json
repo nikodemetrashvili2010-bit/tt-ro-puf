@@ -1,0 +1,554 @@
+{
+ "alone": {
+  "fs": {
+   "K00/0": {
+    "beats_stuck": 0.156,
+    "ties": 0.0
+   },
+   "K02/0": {
+    "beats_stuck": 0.0,
+    "ties": 0.0
+   },
+   "K04/0": {
+    "beats_stuck": 0.006,
+    "ties": 0.0
+   },
+   "K05/0": {
+    "beats_stuck": 0.078,
+    "ties": 0.0
+   },
+   "K08/0": {
+    "beats_stuck": 0.122,
+    "ties": 0.0
+   }
+  },
+  "sf": {
+   "K00/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K02/0": {
+    "beats_stuck": 0.0,
+    "ties": 0.0
+   },
+   "K04/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K05/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K08/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   }
+  },
+  "tt": {
+   "K00/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K01/0": {
+    "beats_stuck": 0.594,
+    "ties": 0.0
+   },
+   "K02/0": {
+    "beats_stuck": 0.0,
+    "ties": 0.0
+   },
+   "K03/0": {
+    "beats_stuck": 0.511,
+    "ties": 0.0
+   },
+   "K04/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K05/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K06/0": {
+    "beats_stuck": 0.589,
+    "ties": 0.0
+   },
+   "K07/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K08/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K09/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K10/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K11/0": {
+    "beats_stuck": 0.0,
+    "ties": 1.0
+   },
+   "K11/12": {
+    "beats_stuck": 0.406,
+    "ties": 0.0
+   },
+   "K11/6": {
+    "beats_stuck": 0.25,
+    "ties": 0.0
+   },
+   "K12/0": {
+    "beats_stuck": 0.478,
+    "ties": 0.0
+   },
+   "K13/0": {
+    "beats_stuck": 0.611,
+    "ties": 0.0
+   },
+   "K14/0": {
+    "beats_stuck": 1.0,
+    "ties": 0.0
+   },
+   "K15/0": {
+    "beats_stuck": 0.3,
+    "ties": 0.0
+   }
+  }
+ },
+ "count": {
+  "all": {
+   "0": 0,
+   "1": 15,
+   "H": 1109,
+   "h": 612,
+   "i": 15,
+   "o": 60,
+   "x": 237
+  },
+  "uo_out[0]": {
+   "0": 0,
+   "1": 0,
+   "H": 169,
+   "h": 56,
+   "i": 0,
+   "o": 15,
+   "x": 16
+  },
+  "uo_out[1]": {
+   "0": 0,
+   "1": 0,
+   "H": 161,
+   "h": 64,
+   "i": 0,
+   "o": 15,
+   "x": 16
+  },
+  "uo_out[2]": {
+   "0": 0,
+   "1": 15,
+   "H": 60,
+   "h": 165,
+   "i": 0,
+   "o": 0,
+   "x": 16
+  },
+  "uo_out[3]": {
+   "0": 0,
+   "1": 0,
+   "H": 115,
+   "h": 110,
+   "i": 15,
+   "o": 15,
+   "x": 1
+  },
+  "uo_out[4]": {
+   "0": 0,
+   "1": 0,
+   "H": 156,
+   "h": 84,
+   "i": 0,
+   "o": 0,
+   "x": 16
+  },
+  "uo_out[5]": {
+   "0": 0,
+   "1": 0,
+   "H": 180,
+   "h": 45,
+   "i": 0,
+   "o": 15,
+   "x": 16
+  },
+  "uo_out[6]": {
+   "0": 0,
+   "1": 0,
+   "H": 144,
+   "h": 32,
+   "i": 0,
+   "o": 0,
+   "x": 80
+  },
+  "uo_out[7]": {
+   "0": 0,
+   "1": 0,
+   "H": 124,
+   "h": 56,
+   "i": 0,
+   "o": 0,
+   "x": 76
+  }
+ },
+ "dies_read": 0,
+ "grades": {
+  "K00/0": "seen",
+  "K00/1": "stuck?",
+  "K00/10": "stuck",
+  "K00/11": "stuck",
+  "K00/12": "stuck?",
+  "K00/13": "stuck?",
+  "K00/14": "stuck",
+  "K00/15": "stuck",
+  "K00/2": "stuck",
+  "K00/3": "stuck?",
+  "K00/4": "stuck?",
+  "K00/5": "stuck",
+  "K00/6": "stuck",
+  "K00/7": "stuck?",
+  "K00/8": "stuck",
+  "K00/9": "stuck?",
+  "K01/0": "seen",
+  "K01/1": "stuck?",
+  "K01/10": "stuck?",
+  "K01/11": "stuck",
+  "K01/12": "stuck",
+  "K01/13": "stuck?",
+  "K01/14": "stuck",
+  "K01/15": "stuck?",
+  "K01/2": "stuck",
+  "K01/3": "stuck",
+  "K01/4": "stuck",
+  "K01/5": "stuck?",
+  "K01/6": "stuck?",
+  "K01/7": "stuck",
+  "K01/8": "stuck?",
+  "K01/9": "stuck",
+  "K02/0": "seen",
+  "K02/1": "stuck",
+  "K02/10": "stuck",
+  "K02/11": "stuck?",
+  "K02/12": "stuck",
+  "K02/13": "stuck",
+  "K02/14": "stuck",
+  "K02/15": "stuck?",
+  "K02/2": "stuck?",
+  "K02/3": "stuck",
+  "K02/4": "stuck",
+  "K02/5": "stuck?",
+  "K02/6": "stuck",
+  "K02/7": "stuck",
+  "K02/8": "stuck",
+  "K02/9": "stuck",
+  "K03/0": "seen",
+  "K03/1": "stuck",
+  "K03/10": "stuck",
+  "K03/11": "stuck",
+  "K03/12": "stuck",
+  "K03/13": "stuck",
+  "K03/14": "stuck",
+  "K03/15": "stuck",
+  "K03/2": "stuck",
+  "K03/3": "stuck",
+  "K03/4": "stuck",
+  "K03/5": "stuck",
+  "K03/6": "stuck",
+  "K03/7": "stuck",
+  "K03/8": "stuck",
+  "K03/9": "stuck",
+  "K04/0": "seen",
+  "K04/1": "stuck",
+  "K04/10": "stuck",
+  "K04/11": "stuck",
+  "K04/12": "stuck?",
+  "K04/13": "stuck",
+  "K04/14": "stuck",
+  "K04/15": "stuck",
+  "K04/2": "stuck",
+  "K04/3": "stuck?",
+  "K04/4": "stuck?",
+  "K04/5": "stuck",
+  "K04/6": "stuck",
+  "K04/7": "stuck",
+  "K04/8": "stuck?",
+  "K04/9": "stuck",
+  "K05/0": "seen",
+  "K05/1": "stuck",
+  "K05/10": "stuck",
+  "K05/11": "stuck",
+  "K05/12": "stuck",
+  "K05/13": "stuck?",
+  "K05/14": "stuck?",
+  "K05/15": "stuck?",
+  "K05/2": "stuck",
+  "K05/3": "stuck?",
+  "K05/4": "stuck",
+  "K05/5": "stuck",
+  "K05/6": "stuck",
+  "K05/7": "stuck",
+  "K05/8": "stuck?",
+  "K05/9": "stuck",
+  "K06/0": "seen",
+  "K06/1": "stuck",
+  "K06/10": "stuck",
+  "K06/11": "stuck?",
+  "K06/12": "stuck",
+  "K06/13": "stuck",
+  "K06/14": "stuck",
+  "K06/15": "stuck",
+  "K06/2": "stuck",
+  "K06/3": "stuck?",
+  "K06/4": "stuck",
+  "K06/5": "stuck",
+  "K06/6": "stuck",
+  "K06/7": "stuck?",
+  "K06/8": "stuck",
+  "K06/9": "stuck",
+  "K07/0": "seen?",
+  "K07/1": "stuck?",
+  "K07/10": "stuck?",
+  "K07/11": "stuck?",
+  "K07/12": "stuck",
+  "K07/13": "stuck?",
+  "K07/14": "stuck",
+  "K07/15": "stuck",
+  "K07/2": "stuck",
+  "K07/3": "stuck?",
+  "K07/4": "stuck?",
+  "K07/5": "stuck",
+  "K07/6": "stuck",
+  "K07/7": "stuck?",
+  "K07/8": "stuck",
+  "K07/9": "stuck?",
+  "K08/0": "seen",
+  "K08/1": "stuck",
+  "K08/10": "stuck?",
+  "K08/11": "stuck",
+  "K08/12": "stuck?",
+  "K08/13": "stuck?",
+  "K08/14": "stuck?",
+  "K08/15": "stuck?",
+  "K08/2": "stuck?",
+  "K08/3": "stuck",
+  "K08/4": "stuck",
+  "K08/5": "stuck",
+  "K08/6": "stuck",
+  "K08/7": "stuck",
+  "K08/8": "stuck",
+  "K08/9": "stuck",
+  "K09/0": "seen?",
+  "K09/1": "stuck",
+  "K09/10": "stuck?",
+  "K09/11": "stuck?",
+  "K09/12": "stuck",
+  "K09/13": "stuck",
+  "K09/14": "stuck?",
+  "K09/15": "?",
+  "K09/2": "stuck",
+  "K09/3": "stuck?",
+  "K09/4": "stuck?",
+  "K09/5": "stuck?",
+  "K09/6": "stuck",
+  "K09/7": "stuck?",
+  "K09/8": "stuck?",
+  "K09/9": "stuck?",
+  "K10/0": "seen?",
+  "K10/1": "stuck",
+  "K10/10": "stuck",
+  "K10/11": "stuck?",
+  "K10/12": "stuck?",
+  "K10/13": "stuck",
+  "K10/14": "stuck?",
+  "K10/15": "stuck?",
+  "K10/2": "stuck",
+  "K10/3": "stuck",
+  "K10/4": "stuck",
+  "K10/5": "stuck?",
+  "K10/6": "stuck",
+  "K10/7": "stuck?",
+  "K10/8": "stuck",
+  "K10/9": "stuck?",
+  "K11/0": "seen?",
+  "K11/1": "?",
+  "K11/10": "stuck",
+  "K11/11": "stuck?",
+  "K11/12": "seen",
+  "K11/13": "stuck",
+  "K11/14": "stuck?",
+  "K11/15": "stuck?",
+  "K11/2": "stuck",
+  "K11/3": "stuck?",
+  "K11/4": "?",
+  "K11/5": "stuck",
+  "K11/6": "seen?",
+  "K11/7": "stuck?",
+  "K11/8": "?",
+  "K11/9": "stuck?",
+  "K12/0": "seen",
+  "K12/1": "stuck?",
+  "K12/10": "stuck",
+  "K12/11": "stuck",
+  "K12/12": "?",
+  "K12/13": "stuck?",
+  "K12/14": "stuck",
+  "K12/15": "stuck",
+  "K12/2": "stuck",
+  "K12/3": "stuck?",
+  "K12/4": "?",
+  "K12/5": "stuck",
+  "K12/6": "stuck?",
+  "K12/7": "stuck",
+  "K12/8": "?",
+  "K12/9": "stuck",
+  "K13/0": "seen",
+  "K13/1": "stuck?",
+  "K13/10": "stuck?",
+  "K13/11": "stuck?",
+  "K13/12": "stuck?",
+  "K13/13": "stuck",
+  "K13/14": "stuck?",
+  "K13/15": "stuck?",
+  "K13/2": "stuck?",
+  "K13/3": "stuck",
+  "K13/4": "stuck",
+  "K13/5": "stuck",
+  "K13/6": "stuck",
+  "K13/7": "stuck?",
+  "K13/8": "stuck",
+  "K13/9": "stuck",
+  "K14/0": "seen?",
+  "K14/1": "stuck",
+  "K14/10": "stuck?",
+  "K14/11": "stuck",
+  "K14/12": "stuck?",
+  "K14/13": "stuck?",
+  "K14/14": "stuck?",
+  "K14/15": "stuck",
+  "K14/2": "stuck?",
+  "K14/3": "stuck?",
+  "K14/4": "stuck",
+  "K14/5": "stuck",
+  "K14/6": "stuck",
+  "K14/7": "stuck",
+  "K14/8": "stuck",
+  "K14/9": "stuck?",
+  "K15/0": "seen",
+  "K15/1": "stuck",
+  "K15/10": "stuck?",
+  "K15/11": "stuck",
+  "K15/12": "stuck?",
+  "K15/13": "stuck?",
+  "K15/14": "stuck?",
+  "K15/15": "stuck",
+  "K15/2": "stuck?",
+  "K15/3": "stuck",
+  "K15/4": "stuck?",
+  "K15/5": "stuck",
+  "K15/6": "stuck",
+  "K15/7": "stuck",
+  "K15/8": "stuck?",
+  "K15/9": "stuck?"
+ },
+ "kinds": {
+  "0": "reads 0, at every corner that was run",
+  "1": "reads 1, at every corner that was run",
+  "H": "keeps the value it had, at the typical corner",
+  "h": "keeps the value it had, at all five corners",
+  "i": "reads 1, at tt",
+  "o": "reads 0, at tt",
+  "x": "no call"
+ },
+ "netlist_rules_broken": {
+  "arbiter": 0,
+  "counts": 0,
+  "finish": 0
+ },
+ "pins": {
+  "uo_out[0]": {
+   "calls": "xoooooooooooooooxhHhHhhhHHHhHHHhxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxhHhHhhhHHHhHHHhxhHhHhhhHHHhHHHhxhHhHhhhHHHhHHHhxhHhHhhhHHHhHHHhxhHhHhhhHHHhHHHhxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxhHhHhhhHHHhHHHhxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxhHhHhhhHHHhHHHh",
+   "cnt_1": "K15",
+   "cnt_2": "K14"
+  },
+  "uo_out[1]": {
+   "calls": "xoooooooooooooooxHHHHHHHHHHHHHHHxHhhhHHhHhHhhHhHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxHhhhHHhHhHhhHhHxHhhhHHhHhHhhHhHxHHHHHHHHHHHHHHHxHhhhHHhHhHhhHhHxHHHHHHHHHHHHHHHxHhhhHHhHhHhhHhHxHhhhHHhHhHhhHhHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxHhhhHHhHhHhhHhHxHhhhHHhHhHhhHhH",
+   "cnt_1": "K01",
+   "cnt_2": "K00"
+  },
+  "uo_out[2]": {
+   "calls": "x111111111111111xhhhhhhhhhhhhhhhxHHHHHHHHHHHHHHHxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxHHHHHHHHHHHHHHHxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxHHHHHHHHHHHHHHHxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxhhhhhhhhhhhhhhhxHHHHHHHHHHHHHHH",
+   "cnt_1": "K03",
+   "cnt_2": "K02"
+  },
+  "uo_out[3]": {
+   "calls": "xoooooooooooooooihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHiHHHHHHHHHHHHHHHiHHHHHHHHHHHHHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHiHHHHHHHHHHHHHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHiHHHHHHHHHHHHHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHHihhHhhhhHhhhhHHH",
+   "cnt_1": "K05",
+   "cnt_2": "K04"
+  },
+  "uo_out[4]": {
+   "calls": "xxxxxxxxxxxxxxxxHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHHHHHHHHHHHHHHHHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHHHHHHHHHHHHHHHHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHHHHHHHHHHHHHHHHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhhHHhHHhhHhHHHhHhh",
+   "cnt_1": "K07",
+   "cnt_2": "K06"
+  },
+  "uo_out[5]": {
+   "calls": "oooooooooooooooxHhhHHHhHHHHHhhHxHHHHHHHHHHHHHHHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHhhHHHhHHHHHhhHxHHHHHHHHHHHHHHHxHhhHHHhHHHHHhhHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHxHHHHHHHHHHHHHHHx",
+   "cnt_1": "K09",
+   "cnt_2": "K08"
+  },
+  "uo_out[6]": {
+   "calls": "HxHHxHxHxHHHxHHHHxhHxhxHxHhHxhHHHxhHxhxHxHhHxhHHHxhHxhxHxHhHxhHHHxhHxhxHxHhHxhHHHxHHxHxHxHHHxHHHHxhHxhxHxHhHxhHHHxHHxHxHxHHHxHHHHxhHxhxHxHhHxhHHHxHHxHxHxHHHxHHHHxhHxhxHxHhHxhHHHxHHxHxHxHHHxHHHHxHHxHxHxHHHxHHHHxhHxhxHxHhHxhHHHxHHxHxHxHHHxHHHHxHHxHxHxHHHxHHH",
+   "cnt_1": "K11",
+   "cnt_2": "K10"
+  },
+  "uo_out[7]": {
+   "calls": "xxxxxxxxxxxxxxxxxHHHHHHHHHHHHHHHxHHhhhhHhhHHHhHHxHHHHHHHHHHHHHHHxxxxxxxxxxxxxxxxxHHhhhhHhhHHHhHHxHHHHHHHHHHHHHHHxHHhhhhHhhHHHhHHxxxxxxxxxxxxxxxxxHHhhhhHhhHHHhHHxHHhhhhHhhHHHhHHxHHhhhhHhhHHHhHHxxxxxxxxxxxxxxxxxHHHHHHHHHHHHHHHxHHhhhhHhhHHHhHHxHHhhhhHhhHHHhHH",
+   "cnt_1": "K13",
+   "cnt_2": "K12"
+  }
+ },
+ "schema": "phaseA-tt07-predictions/1",
+ "scoring": [
+  "One read: set the challenge, hold rst_n low for a few clocks (the reset",
+  "is synchronous), stop the clock, release rst_n, start the clock and let",
+  "it run at least 200000 cycles, then read uo_out. Stopping it lets both",
+  "counters start on the same edge, one clock apart is enough to lose a",
+  "tie. h: read the challenge once with the pin at 1 before it and once",
+  "with the pin at 0. The call is right only if the pin kept its value",
+  "both times. A PUF that compares ring speeds gives the same answer both",
+  "times, so it gets every h wrong. If a pin never takes both values over",
+  "all 256 challenges its h calls cannot be tried, and it is reported as",
+  "that and not as right. 0 and 1: right if the pin reads that",
+  "both times. H, o and i are reported apart from h, 0 and 1. x is not",
+  "scored. The pins are counted one by one, and nothing is retuned after",
+  "the first read."
+ ],
+ "settings": {
+  "dies": 60,
+  "edge_sigma_ns": 0.012,
+  "reads": 3,
+  "seed": 20261223,
+  "seen_below": 0.4,
+  "stuck_from": 0.65,
+  "sure": 0.95
+ },
+ "source": {
+  "TT07_SPICE.json": "79bd944e37cd25c9e7626fc7a682090c69cc36911f0ddaaa4a06170c3a2a4065",
+  "TT07_TIMING.json": "6e1b7217cd0f095c3131abf685430312da1d9b8881767c7b9d1d18f7ed5de4b0"
+ },
+ "targets": {
+  "tt_um_PUF": "0x00 for every challenge while rst_n is high, from RESPONSE_PATHS.json",
+  "tt_um_litneet64_ro_puf": "the calls in pins"
+ },
+ "written": "2026-12-23"
+}

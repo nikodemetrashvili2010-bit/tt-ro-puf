@@ -25,6 +25,8 @@ measured responses, no private messages. If a file isnt in
 | `library_timing.json` | the 97 sky130 timing views (tt, 25 C, 1.8 V), pinned by URL and SHA-256 |
 | `timing_model.py` | cell delays from those tables, wire delays by Elmore on the SPEF |
 | `tt07_timing.py`, `TT07_TIMING.json` | ring periods and, for every counter bit, when a ring edge and the clock arrive |
+| `tt07_spice.py`, `TT07_SPICE.json` | the same paths in SPICE, all 256 rings at five corners |
+| `race_model.py`, `TT07_PREDICTIONS.json` | the race clock by clock, and the predictions for the TT07 chip |
 | `inputs/` | the downloaded bytes, not committed, the manifest reproduces them |
 
 ## Running it
@@ -36,10 +38,13 @@ measured responses, no private messages. If a file isnt in
     python3 gds_census.py --json GDS_CENSUS.json inputs/*/projects/tt_um_*
     python3 spef_census.py --json SPEF_CENSUS.json inputs/*/projects/tt_um_*
     python3 ring_topology.py --fetch-library                   # needs network
+    python3 cell_library.py --fetch                            # needs network
     python3 ring_topology.py --json RING_TOPOLOGY.json inputs/*/projects/tt_um_*
     python3 response_paths.py --json RESPONSE_PATHS.json
     python3 timing_model.py --fetch                            # needs network
     python3 tt07_timing.py --json TT07_TIMING.json
+    python3 tt07_spice.py --json TT07_SPICE.json   # ngspice, PDK_ROOT, ~2 hours
+    python3 race_model.py --json TT07_PREDICTIONS.json
 
     python3 check_tolerances.py                                # print the frozen numbers
     python3 check_tolerances.py --freeze-check
@@ -49,6 +54,8 @@ measured responses, no private messages. If a file isnt in
     python3 ring_topology.py --verify-archive      # the same, for the topology
     python3 response_paths.py --verify-archive     # and for the paths
     python3 tt07_timing.py --verify-archive        # and for the timing
+    python3 tt07_spice.py --verify-archive         # and for SPICE
+    python3 race_model.py --verify-archive         # makes the calls again
 
     python3 fetch_inputs.py      --selftest
     python3 verify_inputs.py     --selftest
@@ -59,6 +66,8 @@ measured responses, no private messages. If a file isnt in
     python3 ring_topology.py     --selftest
     python3 response_paths.py    --selftest
     python3 timing_model.py      --selftest
+    python3 tt07_spice.py        --selftest
+    python3 race_model.py        --selftest
 
 The `--selftest` and `--verify-archive` modes need no network and run in CI.
 
@@ -115,6 +124,52 @@ path from a ring to a counter bit goes through about seven cells, a lot of
 them OR type, and those switch low much slower than high. So the ring's
 falling edge gets to the counter around 0.6 ns after its rising edge would,
 more than the whole low phase. In 3221 of the 4096 ring to bit paths the
-low phase doesnt make it, by this model, and the 16 bits of one counter
-sample the ring up to 0.92 of a period apart. Most of the time the counter
-isnt reading the ring at all. What that does to the race is the next step.
+low phase doesnt make it, by this model. The tables are made for gates that
+have settled though, and these never do, so it had to be checked in SPICE.
+
+## The same paths in SPICE
+
+`tt07_spice.py` runs each ring as built, the one to three gates between it and
+its counter's shared input, and the SPEF on every net. The rings come out
+faster than the tables said, 0.65 to 1.01 ns at tt. The finding holds: at tt
+only 18 of the 256 rings can be seen at the shared input. For the rest it
+just sits at 1.
+
+    corner        seen   in between   stuck at 1
+    tt              18            7          231
+    sf              12            6          238
+    fs              57           61          138
+    ss              16            6          234
+    ff              23           23          210
+    all five        12                       138
+
+A counter stuck at 1 counts every clock. Two of those reach 65535 on the same
+edge, and on a tie the arbiter leaves the output bit as it was. So for most
+challenges this PUF gives back its previous answer.
+
+For the rings that are seen, every bit's flop was followed too, because the 16
+bits sample the ring at different moments and the counter skips. It can go
+faster than one count a clock that way. `race_model.py` runs that clock by
+clock. It was checked against two whole counters in SPICE with their real
+flops, 24 clocks each: 44 of 48 steps the same, the other 4 within 12 ps of an
+edge.
+
+## The predictions for TT07
+
+In `TT07_PREDICTIONS.json`, made before any TT07 chip was read. 8 output bits
+times 256 challenges:
+
+    keeps its old value, at all five corners     612
+    keeps its old value, at tt                  1109
+    reads 1, at every corner run                  15
+    reads 0 or 1, at tt                           75
+    no call                                      237
+
+`tt_um_PUF` should read `0x00` for every challenge out of reset.
+
+How it gets scored is in the file. Short version: read each challenge twice,
+once with the bit at 1 before it and once at 0. A PUF that compares ring
+speeds answers the same both times. This one should follow what was there.
+
+What this leaves out: mismatch inside a gate is a guess of 12 ps an edge, the
+supply is ideal with all 256 rings running, and coupling goes to ground.

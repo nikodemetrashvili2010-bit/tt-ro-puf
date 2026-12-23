@@ -176,6 +176,10 @@ jobs:
           python3 extraction/response_paths.py --verify-archive
           python3 extraction/timing_model.py --selftest
           python3 extraction/tt07_timing.py --verify-archive
+          python3 extraction/tt07_spice.py --selftest
+          python3 extraction/tt07_spice.py --verify-archive
+          python3 extraction/race_model.py --selftest
+          python3 extraction/race_model.py --verify-archive
           python3 extraction/verify_inputs.py
           python3 chip/ci_failure_report.py --selftest
           python3 chip/hash_stability.py --selftest
