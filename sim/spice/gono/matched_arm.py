@@ -278,7 +278,7 @@ def report(freqs, refs, feats, pos, out=print, build="baseline", rel=None):
             % (c, ptp, sd, sd / SIGMA_RING, faster))
         want = setup["want_ptp"][c]
         if abs(ptp - want) > PTP_TOL:
-            fail.append("%s spreads %.5f%% where Section 8 reports %.4f%%. The "
+            fail.append("%s spreads %.5f%% where it was %.4f%%. The "
                         "log is not the archived run." % (c, ptp, want))
     if not (up["tt"] > NRO // 2 and up["ff"] > NRO // 2):
         fail.append("%d and %d of 16 above the reference at tt and ff"
@@ -445,8 +445,8 @@ def main(argv=None):
                     help="run the planted cases and exit; needs no logs, no "
                          "PDK and no ngspice")
     ap.add_argument("--build", default="baseline", choices=sorted(BUILDS),
-                    help="whose routes: the two-arm baseline the paper's "
-                         "Section 8.2 table comes from (default), or run 83's "
+                    help="whose routes: the two-arm baseline "
+                         "(default), or run 83's "
                          "in armb3/")
     args = ap.parse_args(argv)
     if args.selftest:

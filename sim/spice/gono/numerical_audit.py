@@ -236,7 +236,7 @@ def main():
     print("  ceiling on per-ring numerical error, 5 ps set   %.4f%%" % ceiling)
     print("  on a pair difference                           %.4f%%"
           % (ceiling * math.sqrt(2)))
-    print("  compensated residual reported in Section 7.2   %.4f%%   %.1fx clear"
+    print("  compensated residual                         %.4f%%   %.1fx clear"
           % (resid, resid / ceiling))
     print("  uncorrected layout spread                      %.4f%%   %.0fx clear"
           % (base, base / ceiling))
@@ -288,10 +288,10 @@ def main():
           abs((1 - resid / base) * 100 - (1 - nested_rms / base) * 100) < 0.5,
           "%.2f points" % abs((1 - resid / base) * 100
                               - (1 - nested_rms / base) * 100))
-    check("Section 6's headline survives being charged for the choice",
+    check("the 89.5% survives being charged for the choice",
           round((1 - nested_rms / base) * 100) == 89,
           "%.1f%%" % ((1 - nested_rms / base) * 100))
-    check("and moves Section 7.2's entropy by under 0.2 bits",
+    check("and moves the compensated entropy by under 0.2 bits",
           abs(e_nest[0] - e_flat[0]) < 0.2,
           "%.3f against %.3f bits" % (e_nest[0], e_flat[0]))
 

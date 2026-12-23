@@ -53,7 +53,7 @@ This is for 0.345% random mismatch per ring, the brackets are for 0.24% to
   predicted part takes it to 5.09.
 
 **Correction, 19 December 2026.** Older versions said 7.99 for Arm A. The
-mismatch I used, 0.062%, was 5.6 times too small. Details are in section 5.6
+mismatch I used, 0.062%, was 5.6 times too small. Details are in section 3
 of the [paper](docs/paper/SILICON_paper.pdf).
 
 ## Limits

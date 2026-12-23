@@ -1,7 +1,8 @@
 # Docs
 
 - [paper/SILICON_paper.pdf](paper/SILICON_paper.pdf): the paper, source in
-  [paper_draft.md](paper_draft.md)
+  [paper_draft.md](paper_draft.md). The frozen JSON files say section 5.6 for
+  the mismatch, that is section 3 now
 - [info.md](info.md): datasheet, pinout, how to use the chip
 - [related_work.md](related_work.md): what others have done
 - [notes.md](notes.md): what happened when

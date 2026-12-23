@@ -18,7 +18,7 @@ the order they were read.
 **M4's secondary** gets no interval, since it decides nothing.
 
 **The line stays at 0.6179%.** It was built in August as ten ring sigmas from a
-0.062% mismatch. That turned out 5.6 times too small (paper, section 5.6), so
+0.062% mismatch. That turned out 5.6 times too small (paper, section 3), so
 at 0.345% the line is 1.79 sigmas.
 
     line       what it is                     pairs scored, A / B / C

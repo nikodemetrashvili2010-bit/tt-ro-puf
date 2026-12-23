@@ -69,14 +69,15 @@ python3 sim/spice/gono/analyze.py
 python3 docs/figures/make_block_diagram.py
 python3 docs/figures/make_block_diagram.py --arms 3
 python3 docs/figures/make_floorplan.py
+python3 docs/figures/make_paper_figures.py
 python3 sim/spice/gono/make_figures.py
 python3 sim/spice/gono/make_dualarm_figure.py
 python3 sim/spice/gono/make_bits_figure.py
 python3 sim/spice/gono/make_compensated_figure.py
 python3 sim/spice/gono/make_release_figure.py
 ```
-The paper builds with `sh docs/build_paper.sh`, pandoc 3.1.3 and LibreOffice
-24.2. Image bytes can differ between machines because of fonts.
+The paper builds with `sh docs/build_paper.sh`, pandoc 3.1.3, XeLaTeX
+and the Carlito font. Image bytes can differ between machines because of fonts.
 
 ## Running the SPICE yourself
 

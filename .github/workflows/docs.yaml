@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           # The paper is built locally with docs/build_paper.sh (pandoc plus
-          # libreoffice) and the artifacts are committed. CI only checks they
+          # LaTeX) and the artifacts are committed. CI only checks they
           # are present and non-trivial; it does not rebuild them.
           test -s docs/paper/SILICON_paper.docx
           test -s docs/paper/SILICON_paper.pdf

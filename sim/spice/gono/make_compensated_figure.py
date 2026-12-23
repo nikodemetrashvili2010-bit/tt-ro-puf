@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""Figure for Section 7.2, what compensating the layout term does."""
+"""What compensating the layout term does."""
 import math
 import os
 import sys

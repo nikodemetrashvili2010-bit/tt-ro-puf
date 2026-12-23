@@ -1,0 +1,35 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[top=0.9in,bottom=0.9in,left=1.1in,right=1.1in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Carlito}
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{graphicx,xurl,amsmath,titlesec,caption,microtype,multicol}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\hypersetup{pdftitle={$title$},pdfauthor={$author$}}
+\linespread{1.05}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt plus 1pt}
+\raggedbottom
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{14pt}{2pt}
+\titlespacing*{\subsection}{0pt}{9pt}{1pt}
+\captionsetup{font=small,labelfont=bf,labelsep=period,
+  justification=raggedright,singlelinecheck=false,margin=0.45in,skip=6pt}
+\captionsetup[table]{skip=4pt,justification=centering}
+\renewcommand{\figurename}{Fig.}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{12pt}
+\setlength{\intextsep}{12pt}
+\setlength{\textfloatsep}{14pt}
+\begin{document}
+{\fontsize{19}{23}\selectfont\bfseries\raggedright $title$\par}
+\vspace{10pt}
+{$author$\par}
+{$place$\par}
+\vspace{4pt}
+\textbf{Abstract.} $abstract$
+
+$body$
+\end{document}

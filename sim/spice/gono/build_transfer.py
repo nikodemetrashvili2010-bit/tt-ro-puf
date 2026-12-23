@@ -113,7 +113,7 @@ def report(d, out=print, seed=SEED):
         out("  %-34s %12.4f %12.4f" % (lbl, mhz, pct))
     for who, want in (("A", WANT_SLOPE_A), ("B", WANT_SLOPE_B)):
         if abs(slopes[who] - want) > SLOPE_TOL:
-            fail.append("build %s reads %.4f MHz/fF where Section 5 quotes %.2f"
+            fail.append("build %s reads %.4f MHz/fF where it was %.2f"
                         % (who, slopes[who], want))
     out("\n  A and B agree to %.2f%%, the full RC build is %.1f%% steeper"
         % (abs(slopes["A"] - slopes["B"]) / abs(slopes["A"]) * 100,
@@ -130,7 +130,7 @@ def report(d, out=print, seed=SEED):
     out("a multiple of the %.3f%% mismatch scale.\n" % SIGMA_RING)
     base_c = st.pstdev(cc)
     if abs(base_c - WANT_C_SD) > 0.002:
-        fail.append("C's uncorrected spread reads %.4f%% where Section 6 reports "
+        fail.append("C's uncorrected spread reads %.4f%% where it was "
                     "%.3f%%" % (base_c, WANT_C_SD))
     out("  %-54s %8s %9s %8s" % ("", "residual", "removed", "vs sigma"))
     out("  %-54s %7.4f%% %8s %7.1fx" % ("uncorrected", base_c, "--",
@@ -147,11 +147,11 @@ def report(d, out=print, seed=SEED):
          resid_sd(predict(bAr, [ccap, cres], 16), cc))
     line("model trained on B, cap only, the victim's cheap model",
          resid_sd(predict(bB, [ccap], 16), cc))
-    own = line("C's own leave-one-ring-out, Section 6",
+    own = line("C's own leave-one-ring-out",
                cp.loo_rms([ccap, cres], cc))
     if abs(own - WANT_C_LOO) > 0.002:
-        fail.append("C's own leave-one-out residual reads %.4f%% where Section 6 "
-                    "reports %.3f%%" % (own, WANT_C_LOO))
+        fail.append("C's own leave-one-out residual reads %.4f%% where it "
+                    "was %.3f%%" % (own, WANT_C_LOO))
 
     out("\nTransfer the other way, onto A's 32 rings.\n")
     base_a = st.pstdev(ca)
@@ -179,7 +179,7 @@ def report(d, out=print, seed=SEED):
     out("\nThe eight bits. d_true is the full RC run, the rest never simulate")
     out("this layout.\n")
     d_true = pair_deltas(cc)
-    cands = (("exact extraction and simulation, Section 7", d_true),
+    cands = (("exact extraction and simulation", d_true),
              ("model trained on build A, cap only",
               pair_deltas(predict(bA, [ccap], 16))),
              ("model trained on build A, cap and res",

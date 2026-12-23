@@ -153,7 +153,7 @@ y = centred(f_rc)
 base = st.pstdev(y)
 quad = [xs, ys, [v * v for v in xs], [v * v for v in ys],
         [a * b for a, b in zip(xs, ys)]]
-print("\n== correctors, paper Section 6 ==")
+print("\n== correctors ==")
 check("uncorrected spread is 1.739%", abs(base - 1.739) < 0.0005,
       "%.4f%%" % base)
 for label, cols, want_res, want_pct in (
@@ -218,7 +218,7 @@ mags = sorted(abs(r[0]) for r in rows)
 sig = sorted(r[1] for r in rows)
 alive = sorted(round(r[2], 2) for r in rows if r[2] >= 0.01)
 
-print("\n== response bits, paper Section 7 ==")
+print("\n== response bits ==")
 mc = [float(v) for v in re.findall(
     r"^f0 = ([0-9.eE+-]+)",
     open(os.path.join(HERE, "..", "mc", "mc_out.txt")).read(), re.M)]
@@ -307,13 +307,13 @@ def bits_from(resid, sigma_ring):
     return out
 
 
-print("\n== compensated bits, paper Section 7.2 ==")
+print("\n== compensated bits ==")
 comp = loo_resid([cap, res], y)
 crow = bits_from(comp, SIGMA_RING)
 cent = sum(r[2] for r in crow)
 cacc = sum(r[3] for r in crow)
 cdead = sum(1 for r in crow if r[2] < 0.01)
-check("the corrected residual is still Section 6's 0.183%",
+check("the corrected residual is still 0.183%",
       abs(math.sqrt(sum(r * r for r in comp) / NRO) - 0.183) < 0.0015,
       "%.4f%%" % math.sqrt(sum(r * r for r in comp) / NRO))
 check("compensation raises entropy from 2.32 to 7.39 bits of 8",
@@ -361,7 +361,7 @@ check("a 4% change in residual moves the entropy total by 0.58 bits",
       "0.190%% -> %.2f bits against 0.183%% -> %.2f bits" % (capent, cent))
 
 
-print("\n== matched-macro arm, paper Section 8.2 ==")
+print("\n== matched-macro arm ==")
 
 ARMB = {"tt": os.path.join(HERE, "armb_instances_out.txt"),
         "ss": os.path.join(HERE, "armb_instances_ss_out.txt"),
@@ -428,7 +428,7 @@ check("Arm A's own corrector removes 89.5% where Arm B's removes nothing",
       (1 - loo([cap, res], y) / base) > 0.89 > (1 - best_armb / armb_sd))
 
 
-print("\n== cross-build transfer, paper Section 6.2 ==")
+print("\n== cross-build transfer ==")
 
 FIRST_SPEF = os.path.join(HERE, "first_build",
                           "tt_um_nikodemetrashvili20_ro_puf.nom.spef")
@@ -504,7 +504,7 @@ check("and it stops calling the bits",
       "%d of 8" % sum(1 for u, v in zip(d_true, d_sh) if (u > 0) == (v > 0)))
 
 
-print("\n== pairing policy, paper Section 7.3 ==")
+print("\n== pairing policy ==")
 
 CORNERS = ["noise_vdd_1620_out.txt", "noise_vdd_1980_out.txt",
            "noise_temp_m40_out.txt", "noise_temp_000_out.txt",
@@ -551,7 +551,7 @@ close_rc = min((abs(y[a] - y[b]), a, b) for a, b in PAIRS_T)
 check("the closest of the eight pairs is 0.270% apart in the lumped decks",
       abs(close_lu[0] - 0.270) < 0.001 and (close_lu[1], close_lu[2]) == (2, 3),
       "%.4f%% at pair %d/%d" % close_lu)
-check("against the worst-ring bound that is the 1.8x Section 5.7 quotes",
+check("against the worst-ring bound that is 1.8x",
       abs(close_lu[0] / worst_single - 1.8) < 0.05,
       "%.2fx" % (close_lu[0] / worst_single))
 check("its own envelope is 0.0175%, so it is really 15.4x clear",
@@ -593,7 +593,7 @@ def total(m, sigma=SIGMA_RING):
 acc_d, ent_d, uns_d = total(PAIRS_T)
 check("the pairing that was built calls 7.21 of 8", round(acc_d, 2) == 7.21,
       "%.4f" % acc_d)
-check("and carries 2.32 bits of entropy, matching Section 7",
+check("and carries 2.32 bits of entropy",
       abs(ent_d - ent) < 1e-9 and round(ent_d, 2) == 2.32, "%.4f" % ent_d)
 check("and 0.08 expected unstable bits", round(uns_d, 2) == 0.08, "%.4f" % uns_d)
 
