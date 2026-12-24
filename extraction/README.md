@@ -36,8 +36,9 @@ Every counter flop is in reset whenever `rst_n` is high, so it should read
 
 ## Predictions
 
-`TT07_PREDICTIONS.json`, made before any TT07 chip was read. For the first
-PUF, 8 output bits times 256 challenges:
+`TT07_PREDICTIONS.json`, made before any TT07 chip was read and archived at
+[10.5281/zenodo.25575461](https://doi.org/10.5281/zenodo.25575461). For the
+first PUF, 8 output bits times 256 challenges:
 
     keeps its old value, at all five corners     612
     keeps its old value, at tt                  1109
@@ -47,7 +48,9 @@ PUF, 8 output bits times 256 challenges:
 
 To score it, read each challenge twice, once with the bit at 1 before and once
 at 0. A PUF that compares ring speeds answers the same both times. This one
-should follow what was there. The full rule is in the file.
+should follow what was there. The full rule is in the file. `read_tt07.py`
+does the reads and `score_tt07.py` the counting, both written before the first
+read.
 
 Checked so far:
 
@@ -71,6 +74,8 @@ ideal, and coupling goes to ground.
 | `timing_model.py`, `tt07_timing.py` | delays from the sky130 tables and the SPEF |
 | `tt07_spice.py` | the same paths in SPICE, 256 rings, five corners |
 | `race_model.py` | the race clock by clock, and the predictions |
+| `read_tt07.py` | reads both PUFs, pasted into the REPL of a TT07 board |
+| `score_tt07.py` | checks the log and scores the predictions |
 
 Results are in the JSON with the script's name in capitals. The predictions
 come from `race_model.py`.

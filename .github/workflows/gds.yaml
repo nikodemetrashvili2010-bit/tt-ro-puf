@@ -180,6 +180,8 @@ jobs:
           python3 extraction/tt07_spice.py --verify-archive
           python3 extraction/race_model.py --selftest
           python3 extraction/race_model.py --verify-archive
+          python3 extraction/score_tt07.py --selftest
+          python3 extraction/score_tt07.py --verify-archive
           python3 extraction/verify_inputs.py
           python3 chip/ci_failure_report.py --selftest
           python3 chip/hash_stability.py --selftest

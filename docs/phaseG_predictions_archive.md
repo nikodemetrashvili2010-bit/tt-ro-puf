@@ -33,8 +33,9 @@ script checks the README against them.
 
 ## Depositing it
 
-Release `v1.0.0` on GitHub, copied by Zenodo with a DOI. The DOI goes into the
-README afterwards, never into `PREDICTIONS.json`.
+Release `v1.0.0`, on Zenodo since 23 December 2026:
+[10.5281/zenodo.25575461](https://doi.org/10.5281/zenodo.25575461). The TT07
+predictions are in it too. The DOI never goes into `PREDICTIONS.json`.
 
 Still unknown: whether the shuttle's metal fill reaches inside the tile. Arm
 C's three scored pairs depend on that, Arm A's five don't.

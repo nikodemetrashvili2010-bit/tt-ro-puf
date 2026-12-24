@@ -93,5 +93,6 @@ More: [paper](docs/paper/SILICON_paper.pdf), [signoff](SIGNOFF.md),
 [predictions](chip/PREDICTIONS.json), [TT07 predictions](extraction/README.md),
 [docs](docs/README.md).
 
-Apache 2.0, see [LICENSE](LICENSE). To cite it use
+Apache 2.0, see [LICENSE](LICENSE). To cite it use DOI
+[10.5281/zenodo.25575460](https://doi.org/10.5281/zenodo.25575460) or
 [CITATION.cff](CITATION.cff).
