@@ -2,7 +2,7 @@
 
 Nikoloz Demetrashvili
 
-Student researcher, Georgia. 23 December 2026
+Student researcher, Georgia. 24 December 2026
 
 ## Abstract
 
@@ -13,8 +13,10 @@ all chips. For an open-source chip that layout is public. I made a PUF with 48
 oscillators for a Tiny Tapeout SKY130 shuttle and checked in simulation how
 many of its bits can be guessed from the public files. It is 7.39 out of 8 when
 the tool does everything, 7.23 when I place the cells by hand, and 4.01, about
-the same as guessing, when all oscillators are copies of one macro. The chips
-are due in mid 2027.
+the same as guessing, when all oscillators are copies of one macro. My chips
+are due in mid 2027. To see if reading the files works on silicon, I predicted
+how an RO-PUF on an older shuttle behaves and then read one. All 430 sure
+predictions that could be tested were right.
 
 ## 1. Introduction
 
@@ -141,9 +143,37 @@ temperature and supply where it was 0.08. On the final chip, sorting by
 capacitance works well for Arm C (7.23 to 5.27) and not so well for Arm A (7.39
 to 6.72).
 
-## 6. Measuring the chips
+## 6. A chip that already exists
 
-So far this is simulation of one design, with eight bits per arm. Resampling
+There is an RO-PUF on an older shuttle, TT07, with all its files public [11].
+It has eight output bits and 256 challenges. Each half of the challenge picks
+one ring out of sixteen, and two counters race. The counters run on the clock
+of the chip though, and only look at whether the ring is high. The rings are
+too fast for the gates in front of the counters, so in SPICE most counters see
+a constant 1. Then both finish at the same moment and the output bit stays what
+it was. For most challenges this PUF should give back its previous answer.
+
+I archived the predictions first [21] and read one chip on 24 December 2026.
+Every challenge was read with the bit at 1 before and at 0 before, as far as
+that was possible. Three of the eight outputs hardly ever change, so most of
+their predictions could not be tested. Of the rest, 415 were sure predictions
+of a kept bit, and all of them were right. A PUF that compares speeds would get
+every one of those wrong. There were also 15 sure predictions of a 1, all
+right, and out of 697 less sure ones 633 were right.
+
+Only the first ring of each sixteen does anything (Fig. 4). The other 225
+challenges gave back the old byte in all 1055 reads. The wrong predictions all
+come from six of these first rings, and for four of them I had said that the
+signal dies in the last gates.
+
+![Fig. 4. Predicted and measured behaviour of the TT07 PUF, for the five outputs that could be set both ways.](figures/paper_tt07.png)
+
+This is one chip, and it tests how I read the files, not the frequencies of
+Section 4.
+
+## 7. Measuring my chips
+
+For my own design this is still simulation, with eight bits per arm. Resampling
 the pairs of the baseline gives anything from 6.33 to 7.92, so the second
 decimal does not mean much. A second extraction tool, magic, disagrees on two
 bits of Arm A.
@@ -161,9 +191,7 @@ at 1.80 V and 25 C. Arm C should have a smaller standard deviation than Arm A,
 right. Five right by luck happens once in 32 times, so with two tests it only
 counts if the first one passes.
 
-There is already an RO-PUF on an older shuttle, TT07 [11]. Predictions for that
-one and for another PUF on the same shuttle are in the repository too, with the
-design files and all the data.
+The design files, the predictions and all the data are in the repository.
 
 https://github.com/nikodemetrashvili2010-bit/tt-ro-puf
 
@@ -258,4 +286,8 @@ https://ieeexplore.ieee.org/document/7539304
 [20] C. Herder, M.-D. Yu, F. Koushanfar, and S. Devadas, "Physical Unclonable
 Functions and Applications: A Tutorial," *Proceedings of the IEEE*, vol. 102,
 no. 8, pp. 1126-1141, 2014. https://doi.org/10.1109/JPROC.2014.2320516
+
+[21] N. Demetrashvili, "SILICON: Pre-Silicon Response Predictability in an
+Open-Flow Ring-Oscillator PUF," version 1.0.0, Zenodo, 2026.
+https://doi.org/10.5281/zenodo.25575461
 

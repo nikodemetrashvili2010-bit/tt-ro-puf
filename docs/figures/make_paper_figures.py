@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Nikoloz Demetrashvili
 # SPDX-License-Identifier: Apache-2.0
-"""The three figures of the paper."""
+"""The four figures of the paper."""
 import csv
+import json
 import os
 import re
 import sys
@@ -89,6 +90,42 @@ def bits():
     return fig, out
 
 
+def tt07():
+    """Predicted and measured for the five TT07 outputs that could be set both
+    ways, one cell per challenge."""
+    ext = os.path.join(ROOT, "extraction")
+    with open(os.path.join(ext, "TT07_PREDICTIONS.json")) as fh:
+        called = json.load(fh)["pins"]
+    with open(os.path.join(ext, "TT07_SCORE.json")) as fh:
+        did = json.load(fh)["pins"]
+    shade = dict.fromkeys("hHk", 1.0)
+    shade.update(dict.fromkeys("x.", 0.72))
+    pins = [p for p in sorted(did) if did[p]["did"].count(".") < 128]
+    fig, axes = plt.subplots(2, len(pins), figsize=(6.4, 3.2), sharex=True,
+                             sharey=True, layout="constrained")
+    for col, pin in enumerate(pins):
+        for ax, what in zip(axes[:, col],
+                            (called[pin]["calls"], did[pin]["did"])):
+            ax.imshow([[shade.get(x, 0.0) for x in what[r:r + 16]]
+                       for r in range(0, 256, 16)], cmap="gray", vmin=0,
+                      vmax=1, interpolation="nearest")
+            ax.set_xticks([0, 15])
+            ax.set_yticks([0, 15])
+        axes[0, col].set_title(pin, fontsize=11)
+    axes[0, 0].set_ylabel("predicted")
+    axes[1, 0].set_ylabel("measured")
+    fig.supxlabel("ring picked by the low half of the challenge",
+                  fontsize=11)
+    fig.supylabel("ring picked by the high half", fontsize=11)
+    fig.legend(handles=[plt.Rectangle((0, 0), 1, 1, fc=str(g), ec="black",
+                                      lw=0.8, label=t) for g, t in (
+        (1.0, "keeps the old bit"), (0.0, "gives a new bit"),
+        (0.72, "no prediction, or not tested"))], loc="outside upper center",
+        ncols=3, frameon=False, handlelength=1, handleheight=1)
+    fig.get_layout_engine().set(h_pad=0.01, hspace=0.0)
+    return fig, pins
+
+
 def die():
     """The layout from floorplan_3arm.png with its own text cut away."""
     im = imread(os.path.join(HERE, "floorplan_3arm.png"))[104:1086, 183:1640]
@@ -112,3 +149,4 @@ if __name__ == "__main__":
     freq_cap()[0].savefig(os.path.join(HERE, "paper_freq_cap.png"))
     bits()[0].savefig(os.path.join(HERE, "paper_bits.png"))
     die().savefig(os.path.join(HERE, "paper_die.png"))
+    tt07()[0].savefig(os.path.join(HERE, "paper_tt07.png"))

@@ -1,8 +1,9 @@
 # Phase A, foreign layout extraction
 
-What somebody can read about another person's chip from its public files. No
-chip, no measured responses, no private messages. Every file it uses is pinned
-by hash in `INPUT_MANIFEST.json` and the `library_*.json` files.
+What somebody can read about another person's chip from its public files. The
+predictions used no chip, no measured responses and no private messages, and
+every file is pinned by hash in `INPUT_MANIFEST.json` and the `library_*.json`
+files. The chip was only read after they were archived.
 
 The targets are the two ring-oscillator PUFs on Tiny Tapeout TT07. Neither one
 is the frequency race its datasheet describes.
@@ -62,6 +63,38 @@ Checked so far:
 Not in it: mismatch inside a gate is a guess (12 ps an edge), the supply is
 ideal, and coupling goes to ground.
 
+## On the chip
+
+One TT07 chip, on the board at tinytapeout.fpgas.online, 24 December 2026. 1307
+reads, the raw output is `TT07_READ.txt`.
+
+    prediction                           right   wrong   not tested
+    keeps its old value, all corners       415       0          197
+    keeps its old value, tt                595      42          472
+    reads 1, every corner run               15       0            0
+    reads 1, tt                             15       0            0
+    reads 0, tt                             23      22           15
+
+![predicted and measured, five outputs](../docs/figures/paper_tt07.png)
+
+Only ring 0 of each sixteen ever changes an output. When neither half of the
+challenge was 0 the chip gave back the byte it had before, 1055 times out of
+1055.
+
+- Not tested: `uo_out[0]` never changed and `[1]` and `[4]` changed once, so
+  most of their challenges couldn't be tried after both a 1 and a 0.
+- All 64 wrong ones come from ring 0 of six counters. For K07, K09, K10 and
+  K11 I had said it gets lost in the last gates, and it doesn't. K00 never wins
+  its race and K04 only sometimes.
+- The 415 come from 101 rings, so they aren't 415 separate tests. Keeping the
+  old value is also common here, 1152 of the 1302 that could be tested.
+
+`tt_um_PUF` read `0x00` for every challenge, as predicted. But it did that with
+`rst_n` low too, except on the very first read, so its counters don't seem to
+get a clock at all. I didn't predict that.
+
+It is one chip, and its supply and temperature weren't measured.
+
 ## Files
 
 | script | what it does |
@@ -90,6 +123,7 @@ come from `race_model.py`.
     python3 tt07_timing.py --json TT07_TIMING.json
     python3 tt07_spice.py --json TT07_SPICE.json  # ngspice, PDK_ROOT, 2 hours
     python3 race_model.py --json TT07_PREDICTIONS.json
+    python3 score_tt07.py --json TT07_SCORE.json  # from TT07_READ.txt
 
 `--verify-archive` checks a committed JSON and `--selftest` checks the script.
 Both work without network and run in CI, the commands are in

@@ -1,0 +1,387 @@
+{
+ "all": {
+  "0": {
+   "not_tried": 0,
+   "right": 0,
+   "wrong": 0
+  },
+  "1": {
+   "not_tried": 0,
+   "right": 15,
+   "wrong": 0
+  },
+  "H": {
+   "not_tried": 472,
+   "right": 595,
+   "wrong": 42
+  },
+  "h": {
+   "not_tried": 197,
+   "right": 415,
+   "wrong": 0
+  },
+  "i": {
+   "not_tried": 0,
+   "right": 15,
+   "wrong": 0
+  },
+  "o": {
+   "not_tried": 15,
+   "right": 23,
+   "wrong": 22
+  }
+ },
+ "log_sha256": "af138ef94f402fdfc57f1d2bc3724eb5137069f33a7f6372a7e86cdfb441d481",
+ "meta": {
+  "board": "de641070db746f27",
+  "chip_id": "tt07lab",
+  "clk_hz": 10000000,
+  "more": 4096,
+  "notes": "",
+  "rounds": 4,
+  "run_ms": 30,
+  "script": "read_tt07/1",
+  "sdk": "2.0.4",
+  "seed": 838655809,
+  "shuttle": "tt07",
+  "site": "tinytapeout.fpgas.online"
+ },
+ "pins": {
+  "uo_out[0]": {
+   "again": 1051,
+   "again_same": 1051,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 169,
+     "right": 0,
+     "wrong": 0
+    },
+    "h": {
+     "not_tried": 56,
+     "right": 0,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 15,
+     "right": 0,
+     "wrong": 0
+    }
+   },
+   "did": "................................................................................................................................................................................................................................................................",
+   "took": [
+    0
+   ]
+  },
+  "uo_out[1]": {
+   "again": 1039,
+   "again_same": 1039,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 151,
+     "right": 10,
+     "wrong": 0
+    },
+    "h": {
+     "not_tried": 63,
+     "right": 1,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 15
+    }
+   },
+   "did": ".......................k......................k.........k.............k...........................................k.............................1....k.........................k..............................k........k....k..k................................",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[2]": {
+   "again": 795,
+   "again_same": 794,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 15,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 0,
+     "right": 60,
+     "wrong": 0
+    },
+    "h": {
+     "not_tried": 0,
+     "right": 165,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    }
+   },
+   "did": "k1111111111111110kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk0kkkkkkkkkkkkkkk",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[3]": {
+   "again": 795,
+   "again_same": 782,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 0,
+     "right": 115,
+     "wrong": 0
+    },
+    "h": {
+     "not_tried": 0,
+     "right": 110,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 15,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 8,
+     "wrong": 7
+    }
+   },
+   "did": "1t000kt011k0000t1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[4]": {
+   "again": 1039,
+   "again_same": 1039,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 151,
+     "right": 4,
+     "wrong": 1
+    },
+    "h": {
+     "not_tried": 77,
+     "right": 7,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    }
+   },
+   "did": ".......................k......................k.........k.............k...........................................k.............................1....k.........................k..............................k........k....k..k................................",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[5]": {
+   "again": 795,
+   "again_same": 793,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 0,
+     "right": 165,
+     "wrong": 15
+    },
+    "h": {
+     "not_tried": 0,
+     "right": 45,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 15,
+     "wrong": 0
+    }
+   },
+   "did": "00000000000000001kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[6]": {
+   "again": 795,
+   "again_same": 791,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 0,
+     "right": 118,
+     "wrong": 26
+    },
+    "h": {
+     "not_tried": 0,
+     "right": 32,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    }
+   },
+   "did": "10000000000000001kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk",
+   "took": [
+    0,
+    1
+   ]
+  },
+  "uo_out[7]": {
+   "again": 797,
+   "again_same": 749,
+   "calls": {
+    "0": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "1": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "H": {
+     "not_tried": 1,
+     "right": 123,
+     "wrong": 0
+    },
+    "h": {
+     "not_tried": 1,
+     "right": 55,
+     "wrong": 0
+    },
+    "i": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    },
+    "o": {
+     "not_tried": 0,
+     "right": 0,
+     "wrong": 0
+    }
+   },
+   "did": "k111111111111111kkkkkkkkkkkkkkkk1kkk.kkkkkkkkkkktkkkkkkkkkkkkkkk1kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk1kkkkkkkkkkkkkkktkkkkkkkkkkkkkkk1kkkkkkkkkkkkkkktkkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk0kkkkkkkkk.kkkkktkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkktkkkkkkkkkkkkkkk1kkkkkkkkkkkkkkk",
+   "took": [
+    0,
+    1
+   ]
+  }
+ },
+ "predictions_sha256": "db4c56dc3007680cbbdc411aa4d24d4f020f47a181f526ef5c8685ae0bd63cee",
+ "reads": 1307,
+ "schema": "phaseA-tt07-score/1",
+ "tt_um_PUF": {
+  "challenges_0x00": 32,
+  "of": 256,
+  "pins_that_move_in_reset": 6,
+  "rst_n_high_0x00": 256
+ }
+}

@@ -4,8 +4,9 @@ A ring-oscillator PUF on Tiny Tapeout, SkyWater 130 nm. The chip has 48
 copies of one oscillator, laid out three different ways, to see how many of
 its secret bits can be read off the public layout files before it is made.
 
-**Status:** taped out on TTSKY26d, chips due in mid 2027. All numbers here
-are simulation until then.
+**Status:** taped out on TTSKY26d, chips due in mid 2027. All numbers for this
+chip are simulation until then. The method has been tried on [one real
+chip](#tried-on-a-real-chip).
 
 ![block diagram of the three-arm chip](docs/figures/chip_block_3arm.png)
 
@@ -56,9 +57,29 @@ This is for 0.345% random mismatch per ring, the brackets are for 0.24% to
 mismatch I used, 0.062%, was 5.6 times too small. Details are in section 3
 of the [paper](docs/paper/SILICON_paper.pdf).
 
+## Tried on a real chip
+
+There already is a ring-oscillator PUF on an older shuttle, Tiny Tapeout TT07.
+From its public files it looks like for most challenges its two counters tie
+and it gives back its previous answer. I archived that prediction first
+([DOI](https://doi.org/10.5281/zenodo.25575461)) and then read a chip, on 24
+December 2026.
+
+![predicted and measured, five outputs](docs/figures/paper_tt07.png)
+
+- All 430 sure predictions that could be tested were right. For 415 of them
+  the prediction was "keeps the old bit", and a PUF that compares speeds would
+  get every one of those wrong.
+- Of the less sure ones 633 of 697 were right.
+- For 225 of the 256 challenges the output never changed, in 1055 reads.
+
+What was wrong and what couldn't be tested is in
+[extraction/README.md](extraction/README.md).
+
 ## Limits
 
-- nothing is measured yet
+- nothing is measured on my own chip yet, and TT07 only tests how I read the
+  files, not the frequencies above
 - a second extractor (magic) flips two of Arm A's eight bits, so the
   preregistered test only scores pairs both agree on
   ([amendment](docs/phaseG_prereg_amendment_2.md))
